@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shred Masters</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 27 13 7l6 9 4-5 7 16z' fill='%23ffb01f'/></svg>">
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="First-person mountain bike race"></canvas>
+
+<div id="hud">
+  <div id="clock">
+    <div id="pos"></div>
+    <div id="time">0:00.00</div>
+    <div id="goal"><i class="medal"></i><span id="goaltxt"></span></div>
+    <ol id="splits"></ol>
+  </div>
+  <div id="line"></div><div id="dots"></div>
+  <div id="note" role="status"></div><div id="count"></div>
+  <div id="bars">Balance<div class="bar"><i id="bal"></i></div>Sprint<div class="bar"><i id="sta"></i></div></div>
+  <div id="speedbox"><div id="kmh">0</div><small>km/h</small></div>
+  <div id="corner"><span class="purse"><i class="coin"></i><b id="got">0</b></span><button data-act="pause">Pause</button></div>
+</div>
+<div id="touch"><button data-touch="left">Left</button><button data-touch="right">Right</button><button data-touch="pedal">Pedal</button><button data-touch="brake">Brake</button><button data-touch="hop">Hop</button><button data-touch="sprint">Sprint</button></div>
+
+<main id="menu" class="screen">
+  <header>
+    <h1><svg id="logo" viewBox="0 0 640 392" role="img" aria-label="Shred Masters"><defs>
+<linearGradient id="g1" x2="0" y2="1"><stop offset=".12" stop-color="#ffe24a"/><stop offset=".55" stop-color="#ffb01f"/><stop offset=".95" stop-color="#ee6a12"/></linearGradient>
+<linearGradient id="g2" x2="0" y2="1"><stop offset=".2" stop-color="#fff"/><stop offset=".52" stop-color="#dfe9ea"/><stop offset=".53" stop-color="#a9bcc0"/><stop offset=".9" stop-color="#e8f0f0"/></linearGradient>
+<text id="t1" x="320" y="200" text-anchor="middle" font-size="142" textLength="540" lengthAdjust="spacingAndGlyphs">SHRED</text><text id="t2" x="320" y="286" text-anchor="middle" font-size="76" textLength="470" lengthAdjust="spacingAndGlyphs">MASTERS</text>
+<clipPath id="rim"><circle cx="320" cy="170" r="126"/></clipPath></defs>
+<g fill="#6b3a1c"><circle cx="80" cy="80" r="3.2"/><circle cx="43" cy="89" r="1.8"/><circle cx="104" cy="112" r="2.7"/><circle cx="81" cy="130" r="3.6"/><circle cx="19" cy="72" r="4.4"/><circle cx="89" cy="90" r="5.4"/><circle cx="51" cy="102" r="4.5"/><circle cx="98" cy="103" r="4.2"/><circle cx="74" cy="23" r="5.4"/><circle cx="56" cy="99" r="5.5"/><circle cx="31" cy="121" r="3.3"/><circle cx="23" cy="69" r="5.7"/><circle cx="14" cy="31" r="2.1"/><circle cx="83" cy="126" r="3.5"/><circle cx="40" cy="53" r="3.8"/><circle cx="65" cy="59" r="4.1"/><circle cx="45" cy="119" r="4.6"/><circle cx="9" cy="114" r="6.0"/><circle cx="36" cy="38" r="5.4"/><circle cx="6" cy="120" r="4.1"/><circle cx="609" cy="43" r="5.2"/><circle cx="594" cy="51" r="1.8"/><circle cx="623" cy="129" r="1.9"/><circle cx="617" cy="65" r="2.2"/><circle cx="565" cy="105" r="5.4"/><circle cx="540" cy="88" r="1.7"/><circle cx="609" cy="56" r="5.5"/><circle cx="636" cy="76" r="6.0"/><circle cx="567" cy="28" r="4.2"/><circle cx="538" cy="42" r="3.3"/><circle cx="598" cy="37" r="1.7"/><circle cx="624" cy="55" r="5.8"/><circle cx="627" cy="62" r="3.6"/><circle cx="589" cy="91" r="4.2"/><circle cx="593" cy="88" r="5.7"/><circle cx="587" cy="67" r="4.7"/><circle cx="559" cy="53" r="5.9"/><circle cx="589" cy="80" r="1.6"/><circle cx="578" cy="84" r="1.6"/><circle cx="598" cy="90" r="1.8"/></g>
+<circle cx="320" cy="170" r="153" fill="none" stroke="#11191b" stroke-width="22" stroke-dasharray="15 9.03"/><circle cx="320" cy="170" r="142" fill="#8fe0ee" stroke="#1c282b" stroke-width="22"/>
+<g clip-path="url(#rim)"><path d="M180 190 238 92l26 34 48-84 44 70 26-30 78 108v120H180z" fill="#17616a"/><path d="m312 42 44 70-18-8-14 22-16-26-22 10z" fill="#fff"/><path d="m238 92 26 34-14-4-12 14-14-20z" fill="#fff"/></g>
+<g stroke="#f2f6f4" stroke-width="1.6" opacity=".55"><line x1="320" y1="170" x2="448" y2="170"/><line x1="320" y1="170" x2="445" y2="198"/><line x1="320" y1="170" x2="435" y2="226"/><line x1="320" y1="170" x2="420" y2="250"/><line x1="320" y1="170" x2="400" y2="270"/><line x1="320" y1="170" x2="376" y2="285"/><line x1="320" y1="170" x2="348" y2="295"/><line x1="320" y1="170" x2="320" y2="298"/><line x1="320" y1="170" x2="292" y2="295"/><line x1="320" y1="170" x2="264" y2="285"/><line x1="320" y1="170" x2="240" y2="270"/><line x1="320" y1="170" x2="220" y2="250"/><line x1="320" y1="170" x2="205" y2="226"/><line x1="320" y1="170" x2="195" y2="198"/><line x1="320" y1="170" x2="192" y2="170"/><line x1="320" y1="170" x2="195" y2="142"/><line x1="320" y1="170" x2="205" y2="114"/><line x1="320" y1="170" x2="220" y2="90"/><line x1="320" y1="170" x2="240" y2="70"/><line x1="320" y1="170" x2="264" y2="55"/><line x1="320" y1="170" x2="292" y2="45"/><line x1="320" y1="170" x2="320" y2="42"/><line x1="320" y1="170" x2="348" y2="45"/><line x1="320" y1="170" x2="376" y2="55"/><line x1="320" y1="170" x2="400" y2="70"/><line x1="320" y1="170" x2="420" y2="90"/><line x1="320" y1="170" x2="435" y2="114"/><line x1="320" y1="170" x2="445" y2="142"/></g><circle cx="320" cy="170" r="129" fill="none" stroke="#cfdadb" stroke-width="7"/>
+<g transform="translate(0 48) rotate(-4 320 200)"><path d="M26 84h588l-14 74 22 66-78 6-10 74-214 14-218-12-12-74-76-10 24-68z" fill="#0d4a52" stroke="#1d8d93" stroke-width="6" stroke-linejoin="round"/>
+<g font-family="Bowlby One, sans-serif" stroke-linejoin="round"><g fill="#3a1a08" stroke="#3a1a08" stroke-width="10"><use href="#t1" y="11"/><use href="#t1" y="10"/><use href="#t1" y="9"/><use href="#t1" y="8"/><use href="#t1" y="7"/><use href="#t1" y="6"/><use href="#t1" y="5"/><use href="#t1" y="4"/><use href="#t1" y="3"/><use href="#t1" y="2"/><use href="#t1" y="1"/></g><g fill="#062a30" stroke="#062a30" stroke-width="9"><use href="#t2" y="8"/><use href="#t2" y="7"/><use href="#t2" y="6"/><use href="#t2" y="5"/><use href="#t2" y="4"/><use href="#t2" y="3"/><use href="#t2" y="2"/><use href="#t2" y="1"/></g>
+<use href="#t1" fill="#fff" stroke="#fff" stroke-width="8"/><use href="#t1" fill="url(#g1)"/><use href="#t2" fill="url(#g2)"/></g></g></svg></h1>
+    <div class="tools"><span class="purse"><i class="coin"></i><b data-gold>0</b></span><button class="go" data-act="shop">Workshop</button></div>
+  </header>
+  <div class="pick" role="radiogroup" aria-label="Kind of ride">
+    <button role="radio" data-solo="0">Race five rivals</button><button role="radio" data-solo="1">Ride alone against the clock</button>
+  </div>
+  <div id="trails"></div>
+  <div class="keys"><span><kbd>W</kbd>pedal</span><span><kbd>S</kbd>brake</span><span><kbd>A</kbd><kbd>D</kbd>steer</span><span><kbd>Space</kbd>hop</span><span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reset</span><span><kbd>Esc</kbd>pause</span><span><kbd>M</kbd>mute</span><span><kbd>G</kbd>change look</span></div>
+</main>
+
+<section id="shop" class="screen">
+  <div class="bench">
+    <header><h2>Workshop</h2><span class="purse"><i class="coin"></i><b data-gold>0</b></span></header>
+    <ul id="parts"></ul>
+    <h3>Frame paint</h3>
+    <div id="paints"></div>
+    <div class="acts"><button class="go" data-act="leave">Done</button></div>
+  </div>
+</section>
+
+<section id="pause" class="screen"><div class="card"><h2>Paused</h2><p>Hop just before a log. Brake before tight bends. Each knock costs balance; at zero you crash. Gold you pick up is yours even if you don't finish.</p><div class="acts"><button class="go" data-act="resume">Keep riding</button><button data-act="retry">Restart</button><button data-act="menu">All trails</button><button data-act="mute" id="mute">Sound on</button><button data-act="style">Look: Bold</button></div></div></section>
+
+<section id="done" class="screen"><div class="card wide">
+  <div id="stamp"><small id="res-trail"></small><strong id="res-time"></strong><span id="res-title"></span></div>
+  <div class="cols"><div><ul id="ladder"></ul><p id="res-sub"></p></div><div><ul id="earned"></ul><table id="table"></table></div></div>
+  <div class="acts"><button class="go" data-act="retry">Ride again</button><button data-act="next" id="next"></button><button data-act="shop">Workshop</button><button data-act="menu">All trails</button></div>
+</div></section>
+<div id="load" class="screen"><svg viewBox="0 0 640 392" aria-hidden="true"><use href="#logo"/></svg><div id="loadtxt" role="status">Loading the trails…</div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
