@@ -7,7 +7,7 @@ import './style.css';
 import { Track, COURSES, rng, clamp, lerp } from './track.js';
 import { makeRider, stepRider, collideRiders, think, respawn } from './sim.js';
 import { loadLibrary, buildWorld } from './world.js';
-import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, USE_GLB_ASSETS } from './RiderAndBike.js';
+import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { Painter } from './post.js';
 import { startAudio, awake, music, sfx, ride, hush, setMuted, muted } from './audio.js';
@@ -351,7 +351,7 @@ function frame(now) {
 (async () => {
   setMode('load');
   initRiderAssets(renderer);
-  await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
+  await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadRiderModel(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
   let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look);
   loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);

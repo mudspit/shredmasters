@@ -32,6 +32,31 @@ export async function loadGLBAssets(files = GLB_ASSETS) {
   draco.dispose();
 }
 
+// ------------------------------------------------------------------ the sculpted rider
+// public/models/rider.glb, built by blender/rider: one smooth skin over the rider pivots, modelled in the coasting pose.
+// If it cannot be loaded the code-built rider below is used instead.
+let sculpt = null;
+export async function loadRiderModel(url = 'models/rider.glb') {
+  try {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), parts = [];
+    (await new GLTFLoader().loadAsync(url)).scene.traverse((m) => { if (m.isSkinnedMesh) parts.push(m); });
+    for (const m of parts) for (const t of [m.material.map, m.material.normalMap, m.material.roughnessMap]) if (t) t.anisotropy = 8;
+    if (parts.length) sculpt = { parts, joints: parts[0].skeleton.bones.map((b) => b.name), inverses: parts[0].skeleton.boneInverses };
+  } catch (e) { console.warn(`${url} not used, keeping the built-in rider`, e.message); }
+}
+// One texture set serves every rider: the blue channel of the roughness map marks what takes the rider's own colour.
+function kitMaterial(src, jersey, helmet) {
+  const m = src.clone(); m.envMap = room; m.envMapIntensity = 0.55; m.normalScale.set(1.15, 1.15);
+  const u = { uJersey: { value: new THREE.Color(jersey) }, uHelmet: { value: new THREE.Color(helmet) } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHead = skinIndex.x == 2. && skinWeight.x > .98 ? 1. : 0.;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHead; uniform vec3 uJersey, uHelmet;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), (vHead > .5 ? uHelmet : uJersey) * 1.35, texture2D(roughnessMap, vMapUv).b);');
+  };
+  m.customProgramCacheKey = () => 'rider-kit'; return m;
+}
+
 // ------------------------------------------------------------------ measurements (metres, forward is -Z)
 const V = (x, y, z) => new THREE.Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -48,16 +73,32 @@ const SPEC = { // colour, metalness, roughness, reflection strength
   frame: [CHARCOAL, 0.78, 0.3, 0.9], steel: [0x9aa1a8, 0.78, 0.3, 0.8], gold: [AMBER, 0.9, 0.2, 0.85], rubber: [0x1c1d20, 0, 0.92, 0.45],
   jersey: [0xffffff, 0, 0.85, 0.5], fabric: [0xffffff, 0, 0.85, 0.5], helmet: [0xffffff, 0.15, 0.38, 0.7], lens: [0xffa51a, 0.25, 0.05, 1.3],
 };
-let room, blobTex;
+let room, blobTex, lensMat;
 export function initRiderAssets(renderer) { // one small baked studio, shared by every bike: free reflections
   const pm = new THREE.PMREMGenerator(renderer), r = new RoomEnvironment(); room = pm.fromScene(r, 0.04).texture; r.dispose?.(); pm.dispose();
-  for (const [name, [color, metalness, roughness, envMapIntensity]] of Object.entries(SPEC)) mats[name] = new THREE.MeshStandardMaterial({ name, color, metalness, roughness, envMap: room, envMapIntensity, vertexColors: true });
+  for (const [name, [color, metalness, roughness, envMapIntensity]] of Object.entries(SPEC)) mats[name] = dirty(new THREE.MeshStandardMaterial({ name, color, metalness, roughness, envMap: room, envMapIntensity, vertexColors: true }));
+  lensMat = new THREE.MeshStandardMaterial({ name: 'lens', color: 0xff8a14, metalness: 0.6, roughness: 0.06, envMap: room, envMapIntensity: 1.6, emissive: 0x5a1c00 });
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), im = g.createImageData(64, 64);
   for (let i = 0; i < 4096; i++) { const x = ((i % 64) - 31.5) / 32, z = Math.max(0, Math.abs(((i >> 6) - 31.5) / 32) - 0.58) / 0.42, k = clamp(1 - Math.hypot(x, z), 0, 1); im.data[i * 4 + 3] = 235 * k * k * (3 - 2 * k); } // a soft capsule, dark under both tyres
   g.putImageData(im, 0, 0);
   blobTex = new THREE.CanvasTexture(c);
 }
-const keepSharp = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.;'); }; return m; }; // tells the lens pass not to speed-blur the cockpit
+const DIRT = { frame: 0.42, steel: 0.34, gold: 0.2, rubber: 0.85 }; // how much trail sticks to each material
+function addDirt(s, k) { // noise in each part's own space, so it turns with the wheels
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPart; varying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = position;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvHigh = transformed.y;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    varying vec3 vPart; varying float vHigh; float grime;
+    float gh(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+    float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(gh(i),gh(i+vec3(1,0,0)),f.x),mix(gh(i+vec3(0,1,0)),gh(i+vec3(1,1,0)),f.x),f.y),mix(mix(gh(i+vec3(0,0,1)),gh(i+vec3(1,0,1)),f.x),mix(gh(i+vec3(0,1,1)),gh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+    { float a = gn(vPart*14.), b = gn(vPart*52.), low = mix(.10, 1., smoothstep(1., .35, vHigh)) * ${k.toFixed(2)};
+      grime = max(smoothstep(.56, .92, a*.45 + b*.55 + low*.36) * ${(0.55 + k * 0.4).toFixed(2)}, smoothstep(.80, .84, gn(vPart*85.)) * low) * .9; float film = low * (.34 + .3*b);
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.23,.165,.105), film), mix(vec3(.085,.055,.034), vec3(.235,.165,.105), b), grime); grime = max(grime, film*.7); }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .95, grime);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - grime;');
+}
+const dirty = (m) => { const k = DIRT[m.name]; if (k) { m.onBeforeCompile = (s) => addDirt(s, k); m.customProgramCacheKey = () => 'dirt' + k; } return m; };
+const keepSharp = (m) => { const k = DIRT[m.name]; m.customProgramCacheKey = () => 'sharp' + (k || ''); m.onBeforeCompile = (s) => { if (k) addDirt(s, k); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.;'); }; return m; }; // tells the lens pass not to speed-blur the cockpit
 
 // ------------------------------------------------------------------ geometry kit
 const CREASE = Math.cos(40 * Math.PI / 180), tint = new THREE.Color();
@@ -77,7 +118,7 @@ class Kit {
     } });
   }
   // Skin a run of cross-sections [x, y, z, half width, half height]. p: 2 is round, 4 is a chamfered box.
-  loft(bone, mat, st, { n = 8, p = 2, up = Y, color, caps = true } = {}) {
+  loft(bone, mat, st, { n = this.round || 8, p = 2, up = Y, color, caps = true } = {}) {
     const C = st.map((s) => V(s[0], s[1], s[2])), P = [], F = []; let last = null;
     st.forEach((s, i) => {
       const t = C[Math.min(i + 1, C.length - 1)].clone().sub(C[Math.max(i - 1, 0)]).normalize(), side = V().crossVectors(t, up);
@@ -112,18 +153,18 @@ const SIDES = [[-1, 'L'], [1, 'R']];
 // ------------------------------------------------------------------ bike parts (shared by the full bike and the cockpit)
 function wheel(k, bone, { rear = false, full = true } = {}) {
   const T = [[-0.014, 0.284], [-0.035, 0.316], [-0.041, 0.344], [-0.017, 0.361], [0.017, 0.361], [0.041, 0.344], [0.035, 0.316], [0.014, 0.284]];
-  k.lathe(bone, 'rubber', T, 30, { closed: true, bump: (i, j) => (j === 3 || j === 4 ? (i % 2 ? 0.009 : -0.006) : j === 2 || j === 5 ? (i % 2 ? -0.006 : 0.011) : 0) });
-  k.lathe(bone, 'frame', [[-0.017, 0.291], [-0.013, 0.258], [0.013, 0.258], [0.017, 0.291]], 16);
+  k.lathe(bone, 'rubber', T, 108, { closed: true, bump: (i, j) => { const q = i % 4; return j === 3 || j === 4 ? (q < 2 ? 0.008 : -0.003) : j === 2 || j === 5 ? (q > 1 ? 0.009 : -0.003) : 0; } }); // staggered centre and shoulder knobs
+  k.lathe(bone, 'frame', [[-0.017, 0.291], [-0.013, 0.258], [0.013, 0.258], [0.017, 0.291]], 48);
   if (!full) return;
-  k.lathe(bone, 'steel', [[-0.044, 0.05], [-0.044, 0.1], [-0.049, 0.1], [-0.049, 0.05]], 12, { closed: true, bump: (i, j) => (j === 1 || j === 2 ? (i % 2) * -0.01 : (i % 2) * 0.012) });
-  k.lathe(bone, 'frame', [[-0.052, 0.012], [-0.045, 0.034], [-0.02, 0.018], [0.02, 0.018], [0.04, 0.032], [0.05, 0.012]], 8);
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, b = a + (i % 4 < 2 ? 0.28 : -0.28), x = i % 2 ? 0.03 : -0.03; k.loft(bone, 'steel', [[x, Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0.0026], [0, Math.cos(b) * 0.262, Math.sin(b) * 0.262, 0.0026]], { n: 3, up: X, caps: false }); }
+  k.lathe(bone, 'steel', [[-0.044, 0.05], [-0.044, 0.1], [-0.049, 0.1], [-0.049, 0.05]], 36, { closed: true, bump: (i, j) => (j === 1 || j === 2 ? (i % 2) * -0.01 : (i % 2) * 0.012) });
+  k.lathe(bone, 'frame', [[-0.052, 0.012], [-0.045, 0.034], [-0.02, 0.018], [0.02, 0.018], [0.04, 0.032], [0.05, 0.012]], 20);
+  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, b = a + (i % 4 < 2 ? 0.28 : -0.28), x = i % 2 ? 0.03 : -0.03; k.loft(bone, 'steel', [[x, Math.cos(a) * 0.03, Math.sin(a) * 0.03, 0.0026], [0, Math.cos(b) * 0.262, Math.sin(b) * 0.262, 0.0026]], { n: 3, up: X, caps: false }); }
   if (rear) k.lathe(bone, 'steel', [[0.03, 0.055], [0.044, 0.05], [0.046, 0.034], [0.058, 0.026], [0.058, 0.01]], 8);
 }
 function fork(k) {
   for (const y of [-0.078, 0.072]) k.loft('steer', 'frame', [[-0.098, y, -0.045, 0.024, 0.017], [-0.045, y, -0.03, 0.034, 0.019], [0.045, y, -0.03, 0.034, 0.019], [0.098, y, -0.045, 0.024, 0.017]], { p: 4 });
   for (const [s] of SIDES) {
-    k.loft('steer', 'gold', [[s * 0.073, 0.08, -0.049, 0.0195], [s * 0.073, -0.35, -0.049, 0.0195]], { n: 8, up: X });
+    k.loft('steer', 'gold', [[s * 0.073, 0.08, -0.049, 0.0195], [s * 0.073, -0.35, -0.049, 0.0195]], { n: 20, up: X });
     k.loft('lower', 'frame', [[s * 0.073, 0.36, 0, 0.0265], [s * 0.073, 0.33, 0, 0.0285], [s * 0.073, 0.12, 0, 0.026], [s * 0.069, 0.03, 0, 0.022, 0.03], [s * 0.067, -0.028, 0.004, 0.016, 0.026]], { up: X });
     k.loft('lower', 'rubber', [[s * 0.073, 0.373, 0, 0.0245], [s * 0.073, 0.357, 0, 0.0255]], { up: X });
     k.box('lower', 'gold', [s * 0.1, 0.22, 0], [0.0025, 0.07, 0.008]);
@@ -132,7 +173,7 @@ function fork(k) {
   k.loft('lower', 'steel', [[-0.085, 0, 0, 0.011], [0.09, 0, 0, 0.011]], { n: 6 }); k.box('lower', 'frame', [-0.066, 0.09, 0.05], [0.014, 0.032, 0.02]);
 }
 function bars(k, fine) {
-  const n = fine ? 8 : 6, line = [[-0.4, 0.18, -0.02], [-0.25, 0.174, -0.042], [-0.13, 0.16, -0.055], [-0.055, 0.126, -0.056], [0.055, 0.126, -0.056], [0.13, 0.16, -0.055], [0.25, 0.174, -0.042], [0.4, 0.18, -0.02]];
+  const n = fine ? 16 : 10, line = [[-0.4, 0.18, -0.02], [-0.25, 0.174, -0.042], [-0.13, 0.16, -0.055], [-0.055, 0.126, -0.056], [0.055, 0.126, -0.056], [0.13, 0.16, -0.055], [0.25, 0.174, -0.042], [0.4, 0.18, -0.02]];
   k.loft('steer', 'frame', line.map((p, i) => [...p, i > 2 && i < 5 ? 0.0175 : i > 1 && i < 6 ? 0.0155 : 0.0118]), { n });
   k.loft('steer', 'frame', [[0, 0.086, -0.012, 0.032, 0.03], [0, 0.118, -0.03, 0.03, 0.03], [0, 0.132, -0.062, 0.034, 0.024], [0, 0.126, -0.085, 0.028, 0.02]], { p: 4, up: Y }); // stem
   k.loft('steer', 'gold', [[0, 0.092, 0, 0.021], [0, 0.112, 0, 0.021], [0, 0.118, 0, 0.012]], { n: 8, up: X }); // top cap
@@ -154,6 +195,7 @@ function frontTriangle(k) {
 }
 
 function buildBike(k) {
+  k.round = 16;
   frontTriangle(k); fork(k); bars(k, false); wheel(k, 'wheelF'); wheel(k, 'wheelR', { rear: true });
   k.loft('frame', 'frame', [[0, 0.905, -0.335, 0.027, 0.042], [0, 0.77, -0.235, 0.035, 0.047], [0, 0.55, -0.03, 0.036, 0.046], [0, 0.4, 0.09, 0.04, 0.048], [0, 0.345, 0.17, 0.044, 0.044]], { p: 3.4 }); // down tube
   k.loft('frame', 'frame', [[0, 0.35, 0.17, 0.034, 0.036], [0, 0.55, 0.185, 0.024, 0.026], [0, 0.735, 0.212, 0.021, 0.023]], { p: 3, up: V(0, 0, 1) }); // seat tube
@@ -224,6 +266,7 @@ function buildRider(k) {
 
 // ------------------------------------------------------------------ first-person cockpit: same front end, detailed hands
 function buildPov(k) {
+  k.round = 14;
   frontTriangle(k); fork(k); bars(k, true); wheel(k, 'wheelF', { full: false });
   k.loft('frame', 'gold', [[0, 0.93, -0.235, 0.008, 0.004], [0, 0.888, -0.155, 0.011, 0.004]], { n: 4, p: 9 });
   const glove = { color: GLOVE }, plate = { color: 0x3a3e45 };
@@ -262,6 +305,14 @@ class Rig {
     for (const s of ['handL', 'handR']) if (b[s]) b[s].rotation.x = -TILT;
     const list = names.map((n) => b[n]), skeleton = this.skeleton = new THREE.Skeleton(list, list.map(() => new THREE.Matrix4()));
     for (const kind of kinds) {
+      if (kind === 'rider' && sculpt) {
+        const hold = this.meshes.rider = new THREE.Group(), sk = this.riderSkeleton = new THREE.Skeleton(sculpt.joints.map((n) => b[n]), sculpt.inverses); this.group.add(hold);
+        for (const part of sculpt.parts) {
+          const m = new THREE.SkinnedMesh(part.geometry, part.material.name === 'kit' ? (own.kit ||= kitMaterial(part.material, own.jersey.color, own.helmet.color)) : lensMat);
+          m.bind(sk, new THREE.Matrix4()); m.boundingSphere = BALL; m.receiveShadow = true; hold.add(m);
+        }
+        continue;
+      }
       const model = glb[kind], own3d = new Set(model ? BONES[kind].filter((n) => model.getObjectByName(n)) : []), id = [kind, names.length, ...own3d].join(); baked[id] ||= (() => { const k = new Kit(names, own3d); BUILD[kind](k); return k.finish(); })();
       const hold = this.meshes[kind] = new THREE.Group(); this.group.add(hold);
       for (const n of own3d) { const o = model.getObjectByName(n).clone(); o.position.set(0, 0, 0); for (const c of [...o.children]) if (c.name in b) o.remove(c);
@@ -283,7 +334,7 @@ class Rig {
   }
   // point in a hand's space, measured in the frame's space
   fromHand(name, p) { const h = this.b[name], s = this.b.steer; h.updateMatrix(); s.updateMatrix(); return p.clone().applyMatrix4(h.matrix).applyMatrix4(s.matrix); }
-  dispose() { this.skeleton.dispose(); }
+  dispose() { this.skeleton.dispose(); this.riderSkeleton?.dispose(); }
 }
 const tmp = V(), mx = new THREE.Matrix4(), zz = V(), xx = V();
 function aim(bone, a, b, back) { // Y along a to b, Z as close to `back` as possible
@@ -298,7 +349,7 @@ function joint(a, b, l1, l2, out) { // where a knee or elbow goes
 export class RiderAndBike {
   constructor({ jersey = 0x2d3238, helmet = 0xd8dadb, rider = true } = {}) {
     this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.showRider = rider;
-    const own = (n, c) => Object.assign(mats[n].clone(), { color: new THREE.Color(c) }); this.mat = { frame: mats.frame.clone(), jersey: own('jersey', jersey), helmet: own('helmet', helmet), sharp: {} };
+    const own = (n, c) => Object.assign(mats[n].clone(), { color: new THREE.Color(c) }); this.mat = { frame: dirty(mats.frame.clone()), jersey: own('jersey', jersey), helmet: own('helmet', helmet), sharp: {} };
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.blob.renderOrder = 1; this.root.add(this.blob);
     this.spin = 0; this.crank = Math.PI / 2; this.lastCrank = null; this.front = this.rear = 0.2; this.t = 0; this.w = { lean: 0, back: 0, fwd: 0, air: 0, tuck: 0.2, steer: 0, brake: 0 };
@@ -359,8 +410,8 @@ export class RiderAndBike {
       aim(b['thigh' + q], root, knee, V(0, 0.4, 1)); aim(b['shin' + q], knee, heel, V(0, 0, 1)); b['shoe' + q].position.copy(pedal).add(V(0, 0.012, -0.015)); b['shoe' + q].rotation.y = -s * 0.09;
     }
   }
-  triangles() { const n = (r) => r ? Object.fromEntries(Object.entries(r.meshes).map(([k, g]) => { let t = 0; g.traverse((m) => { if (m.isMesh) t += m.geometry.attributes.position.count / 3; }); return [k, t]; })) : {}; return { ...n(this._third), ...n(this._pov) }; }
-  dispose() { this._third?.dispose(); this._pov?.dispose(); this.blob.geometry.dispose(); this.blob.material.dispose(); for (const m of [this.mat.frame, this.mat.jersey, this.mat.helmet, ...Object.values(this.mat.sharp)]) m.dispose(); }
+  triangles() { const n = (r) => r ? Object.fromEntries(Object.entries(r.meshes).map(([k, g]) => { let t = 0; g.traverse((m) => { if (m.isMesh) t += (m.geometry.index || m.geometry.attributes.position).count / 3; }); return [k, t]; })) : {}; return { ...n(this._third), ...n(this._pov) }; }
+  dispose() { this._third?.dispose(); this._pov?.dispose(); this.blob.geometry.dispose(); this.blob.material.dispose(); for (const m of [this.mat.frame, this.mat.jersey, this.mat.helmet, this.mat.kit, ...Object.values(this.mat.sharp)]) m?.dispose(); }
 }
 
 // ------------------------------------------------------------------ reading the simulation
