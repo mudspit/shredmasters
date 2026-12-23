@@ -93,7 +93,7 @@ export function voice(who, mood, { vol = 1, far = 0, side = 0 } = {}) {
 }
 export function lungsFor(r, dt) { // breathing builds with sprinting and an empty tank, and settles when coasting
   if (!lungs) return;
-  const want = r.crash > 0 ? 0 : clamp((r.input.sprint && r.input.pedal ? 0.45 : r.input.pedal ? 0.12 : 0) + (1 - r.stamina / 100) * 0.9, 0, 1);
-  effort += (want - effort) * Math.min(1, dt * (want > effort ? 0.9 : 0.28));
-  const talking = quiet.you && ctx.currentTime < quiet.you.until; breathe(talking ? 0.05 : clamp(effort - 0.14, 0, 1) * 0.75); lungs.s.playbackRate.setTargetAtTime(0.88 + effort * 0.3, ctx.currentTime, 0.4);
+  const want = r.crash > 0 ? 0 : r.input.sprint && r.input.pedal ? 1 - r.stamina / 130 : r.stamina < 45 ? 0.7 : 0; // hard puffs only when really working
+  effort += (want - effort) * Math.min(1, dt * (want > effort ? 1.1 : 0.5));
+  const talking = quiet.you && ctx.currentTime < quiet.you.until; breathe(talking ? 0 : clamp(effort - 0.35, 0, 1) * 0.4); lungs.s.playbackRate.setTargetAtTime(0.98 + effort * 0.2, ctx.currentTime, 0.4);
 }
