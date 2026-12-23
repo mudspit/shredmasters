@@ -1,5 +1,5 @@
 // Rider simulation. The player and every rival run through the same stepRider().
-import { clamp, lerp, HALF } from './track.js';
+import { clamp, lerp } from './track.js';
 
 const G = 9.81;
 
@@ -31,7 +31,7 @@ export function crash(r) {
 }
 export function respawn(track, r) {
   r.d = clamp(r.d, 1, track.L - 2);
-  const lat = clamp(track.lat(r.x, r.d), -1.2, 1.2);
+  const lat = clamp(track.lat(r.x, r.d), ...(track.single ? [-0.4, 0.4] : [-1.2, 1.2]));
   r.yaw = track.yaw(r.d);
   r.x = track.cx(r.d) + lat * Math.cos(r.yaw);
   r.y = track.ground(r.x, r.d);
@@ -54,13 +54,13 @@ export function stepRider(track, r, dt) {
   r.balance = Math.min(100, r.balance + dt * 7);
 
   const lat = track.lat(r.x, r.d), aLat = Math.abs(lat);
-  r.off = aLat > HALF + 0.7;
-  if (aLat > 15) { r.events.push(['reset', 0]); respawn(track, r); return; }
+  r.off = aLat > track.half + (track.single ? 0.4 : 0.7);
+  if (aLat > track.limit(lat)) { r.events.push(['reset', 0]); respawn(track, r); return; }
 
   // --- steering
   r.steer += clamp(i.steer - r.steer, -dt * 5, dt * 5);
   const k = track.curvature(r.d);
-  const berm = Math.sign(lat) === -Math.sign(k) && aLat > 1.2 ? 4 : 0;
+  const berm = Math.sign(lat) === -Math.sign(k) && aLat > 1.2 * track.w ? 4 : 0;
   const grip = (r.off ? 6.5 : 10.5 + berm) * r.grip * (i.brake > 0.5 ? 0.85 : 1);
   const rate = Math.min(1.9, grip / Math.max(r.v, 2)) * clamp(r.v / 2.5, 0, 1);
   const auth = r.air ? 0.25 : 1;
@@ -110,7 +110,8 @@ export function stepRider(track, r, dt) {
     if (r.air) {
       if (r.airTime > 0.12) r.events.push(['land', hit]);
       r.bestAir = Math.max(r.bestAir, r.airTime);
-      if (hit > 8.5 + r.susp * 0.4) { hurt(r, (hit - 8.5 - r.susp * 0.4) * 16, 'slam'); r.v *= 0.85; }
+      const safe = 8.5 + r.susp * 0.4 + track.soft(r.d);
+      if (hit > safe) { hurt(r, (hit - safe) * 16, 'slam'); r.v *= 0.85; }
       r.shake = Math.max(r.shake, clamp(hit / 14, 0, 0.8));
     }
     r.air = false; r.y = g; r.vy = r.v * gs;
@@ -126,7 +127,7 @@ export function stepRider(track, r, dt) {
     const [al0] = track.local(o, px, pd);
     const base = track.terrain(r.x, r.d);
     if (o.type === 'log') {
-      if (al0 < 0 && al >= 0 && Math.abs(ac) < 3.8 && r.y < base + o.top) {
+      if (al0 < 0 && al >= 0 && Math.abs(ac) < track.half + 0.6 && r.y < base + o.top) {
         if (r.v > 2.6) { hurt(r, 22 + r.v * 2.6, 'log'); r.v *= 0.5; }
         r.y = base + o.top; r.vy = 1.2; r.air = true; r.airTime = 0;
       }
@@ -174,13 +175,13 @@ export function think(track, r, riders, player, dt, R) {
   const i = r.input;
   i.hop = false; i.sprint = false; i.brake = 0; i.pedal = 1;
   r.laneT = (r.laneT || 0) - dt;
-  if (r.laneT <= 0) { r.laneT = 2 + R() * 3; r.home = (R() - 0.5) * 3; }
+  if (r.laneT <= 0) { r.laneT = 2 + R() * 3; r.home = (R() - 0.5) * 3 * (track.single ? 0.15 : 1); }
   let lane = r.home;
   // corner line: drift to the inside
-  lane += clamp(track.curvature(r.d + r.v) * 28, -1, 1);
+  lane += clamp(track.curvature(r.d + r.v) * 28, -1, 1) * track.w;
   const seen = new Set();
   for (let q = r.d; q < r.d + 32; q += 10) for (const o of track.near(q)) {
-    if (seen.has(o) || o.type === 'tree') continue;
+    if (seen.has(o) || o.type === 'tree' || o.big) continue;
     seen.add(o);
     const [al, ac] = track.local(o, r.x, r.d);
     const ahead = -al;
@@ -196,8 +197,15 @@ export function think(track, r, riders, player, dt, R) {
   for (const o of riders) {
     if (o === r) continue;
     const dd = o.d - r.d;
+    if (track.single) { // no room beside another bike: sit behind it, and pull over for the player
+      if (dd > 0 && dd < 4.5 && o.v < r.v + 0.5 && !o.crash && r !== player && o !== player) { i.brake = Math.max(i.brake, 0.5); i.pedal = 0; }
+      if (o === player && dd < 0 && dd > -9 && o.v > r.v - 1.5) { r.yield = 1.2; r.side ||= R() < 0.5 ? -1 : 1; }
+      if (dd > 0 && dd < 6 && o.yield > 0) lane = -o.side * 0.42;
+      continue;
+    }
     if (dd > 0 && dd < 5 && o.v < r.v + 1) { const ol = track.lat(o.x, o.d); if (Math.abs(ol - lane) < 0.9) lane = ol + (ol > 0 ? -1.1 : 1.1); }
   }
+  if (track.single) { r.yield = Math.max(0, (r.yield || 0) - dt); if (r.yield > 0) lane = r.side * (track.half - 0.1); else r.side = 0; lane = clamp(lane, -track.half + 0.1, track.half - 0.1); }
   lane = clamp(lane, -2.6, 2.6);
   r.lane += clamp(lane - r.lane, -dt * 4, dt * 4);
   const look = 3.5 + r.v * 0.45, td = r.d + look;
@@ -208,6 +216,7 @@ export function think(track, r, riders, player, dt, R) {
   // Pack-keeping: rivals ahead of the player ease off, rivals behind push on, so mistakes are recoverable.
   const gap = r.d - player.d, pace = r === player ? 1 : clamp(0.9 - gap * 0.008, 0.66, 1.05);
   const vmax = Math.min(Math.sqrt((9.2 * r.grip) / kk) * pace, track.inGarden(r.d + r.v * 0.7) ? 9.3 : 30, r === player ? 30 : 16.5 * pace * r.basePower);
+  if (track.single && r.yield > 0 && r.v > 5) i.brake = Math.max(i.brake, 0.35);
   if (r.v > vmax) { i.brake = Math.max(i.brake, clamp((r.v - vmax) * 0.5, 0, 1)); i.pedal = 0; }
   r.power = r.basePower * pace;
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, lerp, clamp, smooth, vnoise } from './track.js';
+import { makeRoots, dirtJump, lakeAndVolcano } from './singletrack.js';
 
 export const lib = {}, tex = {};
 const UNFLIPPED = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
@@ -53,6 +54,7 @@ function material(src) {
   if (n === 'bark') return surf('bark', { normalScale: new THREE.Vector2(1.5, 1.5) });
   if (n === 'fibre') return surf('fibre', { normalScale: new THREE.Vector2(1.6, 1.6) });
   if (n === 'stone') return surf('rock');
+  if (n === 'skullrock') return new THREE.MeshStandardMaterial({ color: 0xcdb48e, roughness: 0.95, flatShading: true });
   if (n === 'chunkstone') return surf('rock', { vertexColors: true, flatShading: true, normalScale: new THREE.Vector2(0.7, 0.7) });
   const wood = { timber: [1.45, 1.4, 1.6], timberdark: [0.78, 0.74, 0.86], tealwood: [0.42, 2.1, 4.4] }[n]; if (wood) return surf('wood', { color: new THREE.Color(...wood) });
   const m = new THREE.MeshStandardMaterial({ color: src.color.clone(), roughness: 0.75, name: n });
@@ -67,7 +69,7 @@ export async function loadLibrary(onProgress) {
   const loader = new GLTFLoader(), mats = new Map();
   await loadTextures(); onProgress?.(0.4);
   let done = 0;
-  await Promise.all(['fan', 'nature', 'biomes', 'western', 'forest'].map(async (n) => {
+  await Promise.all(['fan', 'nature', 'biomes', 'western', 'forest', 'skull'].map(async (n) => {
     const g = await loader.loadAsync(`models/${n}.glb`);
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -76,19 +78,20 @@ export async function loadLibrary(onProgress) {
       o.material = mats.get(key); o.castShadow = o.receiveShadow = true;
     });
     for (const c of [...g.scene.children]) lib[c.name] = c;
-    onProgress?.(0.4 + ++done * 0.12);
+    onProgress?.(0.4 + ++done * 0.1);
   }));
+  makeRoots(surf('bark', { color: 0xc9b49a, normalScale: new THREE.Vector2(1.5, 1.5) })).forEach((m, i) => { lib['root' + i] = m; });
 }
 const prims = (o) => { const a = []; o.traverse((m) => m.isMesh && a.push(m)); return a; };
 
-function groundMaterial(th) {
+function groundMaterial(th, w) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tD: { value: tex.dirt }, tDn: { value: tex.dirt_n }, tL: { value: tex[th.turf || 'litter'] }, tLn: { value: tex[(th.turf || 'litter') + '_n'] }, tR: { value: tex.rock }, uCliff: { value: new THREE.Color(th.cliff || 0) }, uC: { value: th.cliff ? 1 : 0 }, uBand: { value: th.band || 0 }, uDirt: { value: new THREE.Color(th.dirt) }, uLit: { value: new THREE.Color(th.litter) }, uWet: { value: th.wet } });
+    Object.assign(s.uniforms, { tD: { value: tex.dirt }, tDn: { value: tex.dirt_n }, tL: { value: tex[th.turf || 'litter'] }, tLn: { value: tex[(th.turf || 'litter') + '_n'] }, tR: { value: tex.rock }, uCliff: { value: new THREE.Color(th.cliff || 0) }, uC: { value: th.cliff ? 1 : 0 }, uBand: { value: th.band || 0 }, uDirt: { value: new THREE.Color(th.dirt) }, uLit: { value: new THREE.Color(th.litter) }, uWet: { value: th.wet }, uW: { value: 1 / w }, uMoss: { value: th.moss || 0 } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTrail; varying vec3 vTrail; varying vec3 vW; varying float vUp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrail = aTrail; vW = position; vUp = normal.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D tD, tDn, tL, tLn, tR; uniform vec3 uDirt, uLit, uCliff; uniform float uWet, uC, uBand; varying float vUp; varying vec3 vTrail; varying vec3 vW; float gRough; vec2 gN;`)
+        uniform sampler2D tD, tDn, tL, tLn, tR; uniform vec3 uDirt, uLit, uCliff; uniform float uWet, uC, uBand, uW, uMoss; varying float vUp; varying vec3 vTrail; varying vec3 vW; float gRough; vec2 gN;`)
       .replace('#include <map_fragment>', `
         vec2 p = vW.xz; vec2 pr = mat2(.8,.6,-.6,.8) * p;
         vec3 big = texture2D(tD, p * .031).rgb, mid = texture2D(tL, pr * .057 + .4).rgb;
@@ -98,7 +101,7 @@ function groundMaterial(th) {
         vec3 l1 = texture2D(tL, p * .44).rgb, l2 = texture2D(tL, pr * .31 + .2).rgb;
         float pick = smoothstep(.45, .75, lump);
         vec3 lit = mix(l1, l2, pick) * uLit * mix(.8, 1.35, clamp(lump * .8, 0., 1.));
-        float a = abs(vTrail.x), lh = dot(l1, vec3(.33));
+        float a = abs(vTrail.x) * uW, lh = dot(l1, vec3(.33));
         float edge = 1. - smoothstep(1.7, 3.5, a + (patchy - .75) * 1.9 + (lump - .6) * 1.2);  // loose litter creeps onto the trail
         edge = smoothstep(.28, .72, edge + (.28 - lh) * .75);
         float rut = exp(-pow((a - .55 - (patchy - .7) * .5) * 2.6, 2.));
@@ -111,6 +114,7 @@ function groundMaterial(th) {
           float st = vW.y * .9 + (patchy - .7) * 1.6; rock *= mix(1., .74 + .36 * smoothstep(-.3, .6, sin(st) + .6 * sin(st * 2.7 + 1.)), max(uBand, .45));
           lit = mix(lit, rock, steep);
         }
+        if (uMoss > .5) { float mo = smoothstep(.5, .95, lump + patchy * .35 + smoothstep(1.2, 3.4, a) * .3 - .25); lit = mix(lit, vec3(.13, .27, .035) * (.55 + lh * 2.6), mo * .72); dirt = mix(dirt, vec3(.16, .22, .05), smoothstep(.72, .95, lump) * smoothstep(.9, 2.4, a) * .7); }
         diffuseColor.rgb *= mix(lit, dirt, edge);
         gRough = mix(1., mix(.96, .42, wet), edge);
         vec2 nd = mix(texture2D(tDn, p * .36).xy, texture2D(tDn, pr * .23 + .37).xy, smoothstep(.45, .8, patchy)) * 2. - 1.;
@@ -124,10 +128,10 @@ function groundMaterial(th) {
 
 function buildGround(track, group, th) {
   const cols = [];
-  for (let a = 0; a <= 5; a += 0.625) cols.push(a);
-  const grow = track.cfg.shape === 'canyon' ? 1.1 : 1.17; for (let a = 6, st = 1.1; a < (track.cfg.shape === 'alpine' ? 330 : 112); a += st, st *= grow) cols.push(a);
+  if (track.single) for (let a = 0; a <= 5; a += a < 2 ? 0.32 : 0.55) cols.push(a); else for (let a = 0; a <= 5; a += 0.625) cols.push(a);
+  const grow = track.cfg.shape === 'canyon' ? 1.1 : 1.17; for (let a = 6, st = 1.1; a < (track.cfg.shape === 'alpine' || track.cfg.shape === 'cliff' ? 330 : 112); a += st, st *= grow) cols.push(a);
   const lats = [...cols.slice(1).reverse().map((v) => -v), ...cols], W = lats.length;
-  const mat = groundMaterial(th), step = 1.1, per = 64;
+  const mat = groundMaterial(th, track.w), step = track.single ? 0.9 : 1.1, per = 64;
   for (let d0 = -45; d0 < track.L + 150; d0 += step * per) {
     const pos = [], tr = [], idx = [], nor = [];
     for (let j = 0; j <= per; j++) {
@@ -273,6 +277,7 @@ function arch(track, d, text, col, group, mats) {
     const face = new THREE.MeshStandardMaterial({ map: banner(text, red ? '#a5301a' : '#0e4a52', '#ffcf3f'), roughness: 0.8 });
     const b = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.94), face); b.geometry.userData.own = true; const back = new THREE.Mesh(new THREE.BoxGeometry(6.3, 1.2, 0.14), mats.dark);
     back.position.y = 4.72; back.castShadow = true; b.position.set(0, 4.72, 0.08); g.add(back, b);
+    if (track.single) g.scale.setScalar(0.64); // a gate for one bike
     g.position.set(a.x, track.terrain(a.x, d), -d); g.rotation.y = -a.th; group.add(g); return;
   }
   const a = track.place({}, d, 0), g = new THREE.Group();
@@ -302,6 +307,7 @@ export function buildWorld(track, renderer) {
   const th = track.cfg.theme, group = new THREE.Group(), R = rng(track.cfg.seed + 5);
   const std = (c, roughness = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness });
   const mats = { wood: [surf('wood', { color: 0xd8c8b4 }), surf('wood', { color: 0xb9a794 }), surf('wood', { color: 0xf0e2cc })], lip: std(0xd6430f), dark: surf('wood', { color: 0xa58a6c }) };
+  const dirtMat = surf('dirt', { color: new THREE.Color(th.dirt).multiplyScalar(1.05), side: THREE.DoubleSide });
   buildGround(track, group, th);
   const { root: skyRoot, dome } = sky(group, th);
 
@@ -315,31 +321,40 @@ export function buildWorld(track, renderer) {
   const stone = (a, b) => { const c = shade(a, b), s = th.stone; if (s) c.setRGB(c.r * s[0], c.g * s[1], c.b * s[2]); return c; };
   const at = (d, lat) => { const p = track.place({}, d, lat); return [p.x, p.dd, track.terrain(p.x, p.dd), p]; };
 
+  // on a cliff nothing grows out of the rock faces, and nothing but the biggest rocks stands on the trail itself
+  const off = track.half - 3.2, bare = (x, dd, l) => track.single && (Math.abs(track.lat(x, dd)) < track.half + l || (track.cfg.shape === 'cliff' && Math.abs(track.terrain(x + 0.6, dd) - track.terrain(x - 0.6, dd)) > 1.3));
+  const mossy = (c) => { if (th.moss) { const k = R() * 0.7; c.setRGB(c.r * lerp(1, 0.62, k), c.g * lerp(1, 1.3, k), c.b * lerp(1, 0.42, k)); } return c; };
   const pads = [], wallMat = {}, RK = th.trees || th.chunky ? 'chunk' : 'rock', rails = new Scatter(group);
   for (const o of track.items) {
     const y = track.terrain(o.x, o.dd);
     if (o.type === 'tree') {
       const lean = o.kind === 'treefern' ? 0.1 : 0.05;
       if (o.prop) { sc.add(o.kind + o.v, o.d, mk(o.x, y, o.dd, 1, 1, 1, 0, o.rot, 0), null, 380); continue; }
+      if (track.cfg.shape === 'cliff' && bare(o.x, o.dd, 0)) { o.gone = true; continue; }
       if (o.kind === 'crag') { sc.add((track.cfg.shape === 'canyon' ? 'butte' : 'crag') + o.v, o.d, mk(o.x, y - o.scale * 0.3, o.dd, o.scale, o.scale * lerp(0.8, 1.5, R()), o.scale, 0, o.rot, 0), stone(0.9, 1.2), 420); continue; }
-      sc.add(o.kind + o.v, o.d, mk(o.x, y, o.dd, o.scale, o.scale * lerp(0.9, 1.15, R()), o.scale, (R() - 0.5) * lean * 2, o.rot, (R() - 0.5) * lean * 2), shade(0.7, 1.2, 0.22), th.trees ? 340 : Math.abs(o.lat) < 22 ? 230 : 170);
-      if (o.kind === 'gum' && Math.abs(o.lat) < 6.6 && Math.abs(track.curvature(o.d)) > 0.012) pads.push([o, y]);
-    } else if (o.type === 'rock') sc.add(RK + o.v, o.d, mk(o.x, y + o.r * 0.12, o.dd, o.r, o.r, o.r, 0, o.rot, 0), stone(0.95, 1.3), 160);
+      sc.add(o.kind + o.v, o.d, mk(o.x, y, o.dd, o.scale, o.scale * lerp(0.9, 1.15, R()), o.scale, (R() - 0.5) * lean * 2, o.rot, (R() - 0.5) * lean * 2), mossy(shade(0.7, 1.2, 0.22)), th.trees ? 340 : Math.abs(o.lat) < 22 ? 230 : 170);
+      if (!track.single && o.kind === 'gum' && Math.abs(o.lat) < 6.6 && Math.abs(track.curvature(o.d)) > 0.012) pads.push([o, y]);
+    } else if (o.type === 'rock' && o.big) sc.add(RK + o.v, o.d, mk(o.x, y + o.r * 0.25, o.dd, o.r, o.r * lerp(0.9, 1.35, R()), o.r, 0, o.rot, 0), mossy(stone(0.8, 1.15)), 260);
+    else if (o.type === 'rock') sc.add(RK + o.v, o.d, mk(o.x, y + o.r * 0.12, o.dd, o.r, o.r, o.r, 0, o.rot, 0), stone(0.95, 1.3), 160);
     else if (o.type === 'log') {
       const yl = track.terrain(o.x - 3 * o.c, o.dd + 3 * o.s), yr = track.terrain(o.x + 3 * o.c, o.dd - 3 * o.s);
       sc.add('log', o.d, mk(o.x, y, o.dd, 1, 1, 1, 0, -o.th, Math.atan2(yr - yl, 6)), new THREE.Color(1.25, 1.2, 1.15));
-    } else if (o.type === 'ramp') buildRamp(track, o, group, mats);
+    } else if (o.type === 'ramp') { if (th.soil && !o.deck) dirtJump(track, o, group, dirtMat); else buildRamp(track, o, group, mats); }
   }
-  for (const g of track.gardens) for (let i = 0; i < 130; i++) { // embedded stones
-    const d = lerp(g.d0, g.d1, R()), [x, dd, y] = at(d, (R() - 0.5) * 7), s = lerp(0.08, 0.3, R() * R());
+  track.items = track.items.filter((o) => !o.gone); for (const [k, b] of track.buckets) track.buckets.set(k, b.filter((o) => !o.gone));
+  const root = (d, l, s, ry) => { const [x, dd, y, p] = at(d, l), e = 0.9 * s, [, , ya] = at(d, l - e), [, , yb] = at(d, l + e), z = (track.terrain(p.x, dd + 0.4) - track.terrain(p.x, dd - 0.4)) / 0.8; sc.add('root' + ((R() * 4) | 0), d, mk(x, y, dd, s, s * lerp(0.8, 1.25, R()), s, Math.atan(z), -p.th + ry, Math.atan2(yb - ya, 2 * e)), mossy(shade(0.75, 1.2, 0.2)), 90); };
+  for (const g of track.gardens) if (g.roots) for (let d = g.d0; d < g.d1; d += lerp(0.35, 0.85, R())) root(d, (R() - 0.5) * 1.1, lerp(0.85, 1.35, R()), (R() - 0.5) * 1.1);
+  if (th.roots) for (let d = 22; d < track.L - 8; d += lerp(0.5, 1.5, R()) / th.roots) if (!track.ramps.some((r) => d > r.d - 1 && d < r.d + r.len + 1)) root(d, (R() - 0.5) * 3.4, lerp(0.7, 1.3, R()), (R() - 0.5) * 2);
+  for (const g of track.gardens) if (!g.roots) for (let i = 0; i < 130; i++) { // embedded stones
+    const d = lerp(g.d0, g.d1, R()), [x, dd, y] = at(d, (R() - 0.5) * 7 * (track.single ? 0.45 : 1)), s = lerp(0.08, track.single ? 0.2 : 0.3, R() * R());
     sc.add(RK + ((R() * 3) | 0), d, mk(x, y - s * 0.3, dd, s * 1.3, s * 0.8, s, 0, R() * 6, 0), stone(0.8, 1.2), 90);
   }
   const L = track.L, side = () => (R() < 0.5 ? -1 : 1);
-  const spread = (n, name, a0, a1, pow, s0, s1, tint, far, sink = 0) => { for (let i = 0; i < n; i++) { const d = -25 + R() * (L + 90), a = lerp(a0, a1, Math.pow(R(), pow)), [x, dd, y] = at(d, side() * a), s = lerp(s0, s1, R()); sc.add(typeof name === 'string' ? name : name(), d, mk(x, y - sink * s, dd, s, s, s, (R() - 0.5) * 0.2, R() * 6.3, (R() - 0.5) * 0.2), tint(), far); } };
+  const spread = (n, name, a0, a1, pow, s0, s1, tint, far, sink = 0) => { for (let i = 0; i < n; i++) { const d = -25 + R() * (L + 90), a = lerp(a0, a1, Math.pow(R(), pow)), [x, dd, y] = at(d, side() * Math.max(0, a + off)), s = lerp(s0, s1, R()); if (s1 > 0.6 && track.skulls.some((k) => d > k[0] - 30 && d < k[0] + 6 && a > 2.5)) continue; if (s1 > 0.1 && bare(x, dd, s1 > 1.8 ? s * 0.9 + 0.2 : 0.25)) continue; sc.add(typeof name === 'string' ? name : name(), d, mk(x, y - sink * s, dd, s, s, s, (R() - 0.5) * 0.2, R() * 6.3, (R() - 0.5) * 0.2), tint(), far); } };
   const clump = (d, l) => vnoise(d * 0.06, l * 0.12 + 7);
   for (let i = 0; i < L * 2.6 * th.ferns; i++) { // ferns grow in drifts
-    const d = -25 + R() * (L + 90), l = side() * lerp(4.1, 18, Math.pow(R(), 1.4)); if (clump(d, l) < 0.47) continue;
-    const [x, dd, y] = at(d, l), s = lerp(0.8, 1.7, R()); sc.add('fern', d, mk(x, y, dd, s, s, s, 0, R() * 6.3, 0), shade(0.65, 1.25, 0.2), 85);
+    const d = -25 + R() * (L + 90), l = side() * lerp(4.1 + off, 18, Math.pow(R(), 1.4)); if (clump(d, l) < 0.47) continue;
+    const [x, dd, y] = at(d, l), s = lerp(0.8, 1.7, R()); if (bare(x, dd, 0.35)) continue; sc.add('fern', d, mk(x, y, dd, s, s, s, 0, R() * 6.3, 0), shade(0.65, 1.25, 0.2), 85);
   }
   spread(L * 1.5 * (th.shrubs ?? 1), 'shrub', 5.2, 26, 1.1, 0.7, 2.2, () => shade(0.5, 1.05, 0.25), 110);
   spread(L * 0.75 * (th.woody ?? 1), 'sticks', 2.9, 14, 1.6, 0.6, 1.4, () => shade(0.7, 1.3), 75);
@@ -375,7 +390,7 @@ export function buildWorld(track, renderer) {
     const m = new THREE.Mesh(ribbon(pts, hard ? 1.0 : 0.075, hard ? 0.05 : 0.004), hard ? meshMat : tapeMat); m.castShadow = hard; m.receiveShadow = true; group.add(m);
     for (let d = d0; d <= d1; d += 4.8) { const [x, dd, y] = at(d, sd * (hard ? 4.8 : 4.42)), p = plank(0.045, 1.35, 0.045, mats.dark); p.position.set(x, y + 0.42, -dd); p.rotation.y = R(); group.add(p); }
   };
-  for (const sd of [-1, 1]) {
+  if (!track.single) for (const sd of [-1, 1]) {
     let from = null, hard = false;
     for (let d = 26; d < L - 12; d += 1.2) {
       const k = -track.curvature(d) * sd, want = k > 0.0165 || vnoise(d * 0.02, sd * 5 + 30) > 0.66;
@@ -395,7 +410,12 @@ export function buildWorld(track, renderer) {
   }
   for (const { mat, g } of loose.values()) { const m = new THREE.Mesh(mergeGeometries(g), mat); m.geometry.userData.own = true; m.castShadow = m.receiveShadow = true; group.add(m); g.forEach((x) => x.dispose()); }
 
-  arch(track, 9, 'SHRED MASTERS', '#1d1f22', group, mats);
+  for (const [d, lat, size] of track.skulls) { // they look up the trail from the foot of the cliff
+    const [x, dd] = at(d, lat), p = at(d - 24, 0), m = lib.skull0.clone();
+    m.position.set(x, track.terrain(track.cx(dd), dd) - size * 0.12, -dd); m.rotation.y = Math.atan2(x - p[0], p[1] - dd); m.scale.setScalar(size); m.traverse((q) => { q.castShadow = q.receiveShadow = true; }); group.add(m);
+  }
+  const lake = th.lake && lakeAndVolcano(track, group, th);
+  arch(track, track.single ? 18.5 : 9, 'SHRED MASTERS', '#1d1f22', group, mats);
   arch(track, L, 'FINISH', '#a5201c', group, mats);
   for (const f of [1 / 3, 2 / 3]) arch(track, L * f, 'SPLIT ' + (f < 0.5 ? 1 : 2), '#1d1f22', group, mats);
 
@@ -404,7 +424,7 @@ export function buildWorld(track, renderer) {
   const spots = []; for (let i = 0; i < 9; i++) { spots.push([4 + i * 2.6, i % 2 ? 1 : -1]); spots.push([L - 14 + i * 2.8, i % 2 ? 1 : -1]); }
   for (const r of track.ramps) spots.push([r.d + 7, 1], [r.d + 9, 1], [r.d + 8, -1]);
   for (const [d, s] of spots) {
-    const [x, dd, y, p] = at(d + R(), s * lerp(5.1, 6.6, R())), f = lib.fan.clone(); const sh = std(shirts[(R() * 7) | 0]), hat = std([0x15161a, 0xc9c4b8, 0x7a1d1d][(R() * 3) | 0]);
+    const [x, dd, y, p] = at(d + R(), (track.cfg.shape === 'cliff' && d < L - 30 ? -1 : s) * (lerp(5.1, 6.6, R()) + off * 0.9)), f = lib.fan.clone(); const sh = std(shirts[(R() * 7) | 0]), hat = std([0x15161a, 0xc9c4b8, 0x7a1d1d][(R() * 3) | 0]);
     f.traverse((m) => { if (m.isMesh) { if (m.material.name === 'jersey') m.material = sh; if (m.material.name === 'accent') m.material = hat; } });
     f.position.set(x, y, -dd); f.rotation.y = -p.th + s * 1.2; f.scale.setScalar(lerp(0.9, 1.05, R())); f.userData = { y, p: R() * 6, d }; group.add(f); fans.push(f);
   }
@@ -429,7 +449,7 @@ export function buildWorld(track, renderer) {
   return {
     group, fans, sun, coins, env: env.texture,
     follow(p, time) {
-      wind.value = time; skyRoot.position.copy(p); sc.cull(-p.z); rails.cull(-p.z);
+      wind.value = time; lake?.tick(time, p); skyRoot.position.copy(p); sc.cull(-p.z); rails.cull(-p.z);
       const q = 2; sun.target.position.set(Math.round(p.x / q) * q, Math.round(p.y / q) * q, Math.round((p.z - 20) / q) * q);
       sun.position.copy(sun.target.position).addScaledVector(dir, 95);
       for (const f of fans) { const near = Math.abs(-p.z - f.userData.d) < 70; f.visible = near; if (near) f.position.y = f.userData.y + Math.abs(Math.sin(time * 6 + f.userData.p)) * 0.09; }

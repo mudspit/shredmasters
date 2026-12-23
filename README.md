@@ -1,5 +1,5 @@
 # Shred Masters
-First-person mountain bike racing on eight trails in four regions, with times to beat, gold to collect and a bike to upgrade, with a realistic helmet-camera look (press G to switch between bold, realistic and painted looks) (three.js, models from Blender).
+First-person mountain bike racing on eleven trails in five regions, with times to beat, gold to collect and a bike to upgrade, with a realistic helmet-camera look (press G to switch between bold, realistic and painted looks) (three.js, models from Blender).
 
 - Play: `npm install` once, then `npm run dev` and open http://localhost:5188
 - Rebuild textures: `python blender\make_textures.py`, `python blender\make_biome_textures.py`, then `python blender\make_forest_wall.py` (needs numpy and Pillow)

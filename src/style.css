@@ -16,7 +16,27 @@ h1, h2, h3 { font-family: var(--big); font-weight: 800; line-height: .92; }
 .gold { --m: var(--gold); } .silver { --m: var(--silver); } .bronze { --m: var(--bronze); } :is(.gold, .silver, .bronze).medal, :is(.gold, .silver, .bronze) > .medal { background: var(--m); }
 
 #load { place-content: center; justify-items: center; gap: 26px; font: 800 34px var(--big); background: #1593b4; } #load svg { width: min(520px, 80vw); }
-[data-mode=load] #load, [data-mode=build] #load { display: grid; }
+[data-mode=build] #load { display: grid; }
+
+/* splash poster: a print with a paper margin; --u is the sun's size, everything in the picture is scaled from it */
+#splash { --paper: #f6ecd3; --m: clamp(10px, 1.6vmin, 20px); --u: min(90vh, 56vw); --x: 70%; --y: 47%; position: fixed; inset: 0; z-index: 5; display: none; background: var(--paper); cursor: pointer; overflow: hidden; }
+:is([data-mode=load], [data-mode=splash]) #splash, #splash.leave { display: block; }
+#splash .art { position: absolute; inset: var(--m); overflow: hidden; background: linear-gradient(#0b7f95, #19a5b5 45%, #8fdcd3 82%); }
+#splash .rays { position: absolute; left: var(--x); top: var(--y); width: 300vmax; height: 300vmax; translate: -50% -50%; background: repeating-conic-gradient(#ffffff17 0 5deg, #0000 5deg 10deg); }
+#splash .hero { position: absolute; left: var(--x); top: var(--y); width: var(--u); height: var(--u); translate: -50% -50%; } #splash .hero img { position: absolute; }
+#splash .ring, #splash .sun { inset: 0; width: 100%; height: 100%; } #splash .ring { animation: turn 90s linear infinite; }
+#splash .hills { position: absolute; inset: auto 0 0; height: 56%; background: url(/splash/hills.svg) 50% 100% / cover no-repeat; }
+#splash .rider { width: 88%; left: 6%; top: 4%; animation: leap .9s cubic-bezier(.16, .9, .3, 1) backwards; }
+#splash .dirt { width: 107%; right: 61%; top: 74%; animation: leap .9s cubic-bezier(.16, .9, .3, 1) backwards; }
+#splash .title { position: absolute; left: calc(var(--m) + 3.5vw); bottom: calc(var(--m) + 5vh); width: min(43vw, 82vh); display: grid; justify-items: center; gap: 1.6vh; text-align: center; }
+#splash .title svg { width: 100%; filter: drop-shadow(0 .8vh 0 #04191e80); } #splash p { white-space: nowrap; font: 800 clamp(22px, 2.5vw, 44px)/1 var(--big); text-shadow: 0 2px 0 #04191e; }
+#ride { font: 800 clamp(26px, 2.5vw, 42px)/1 var(--big); padding: .42em 1.1em .48em; min-width: 7.5em; font-variant-numeric: tabular-nums; } #ride:disabled { background: #04191ec8; color: var(--chalk); box-shadow: none; }
+#splash.leave { pointer-events: none; animation: leave .5s ease-in forwards; } #splash.leave .rider { animation: launch .5s ease-in forwards; }
+@keyframes turn { to { rotate: 360deg; } }
+@keyframes leap { from { translate: -45% 42%; scale: .5; rotate: -14deg; opacity: 0; } }
+@keyframes launch { to { translate: 22% -26%; scale: 1.7; } }
+@keyframes leave { 35% { opacity: 1; } to { opacity: 0; } }
+@media (max-aspect-ratio: 5/4) { #splash { --u: min(96vw, 53vh); --x: 50%; --y: 31%; } #splash .hills { height: 50%; } #splash .title { left: 0; right: 0; margin: auto; width: min(84vw, 45vh); bottom: calc(var(--m) + 4vh); } #splash p { font-size: clamp(20px, min(5.4vw, 3.6vh), 60px); } #ride { font-size: clamp(27px, min(6.5vw, 4vh), 60px); } }
 
 /* trail list */
 #menu { padding: clamp(16px, 3vw, 44px) clamp(16px, 4vw, 60px); background: linear-gradient(#0c1f2320, #0c1f2338 45%, #0c1f23b8); }
@@ -27,7 +47,8 @@ h1 { line-height: 0; } h1 svg { width: clamp(230px, 27vw, 380px); height: auto; 
 .tools { display: flex; align-items: center; gap: 22px; }
 .pick { display: flex; flex-wrap: wrap; gap: 4px; } .pick [aria-checked=true] { background: var(--chalk); color: var(--ink); }
 #trails { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px clamp(12px, 1.6vw, 24px); }
-#trails section { display: grid; gap: 10px; align-content: start; } #trails h3 { font-size: 28px; text-shadow: 0 2px 6px #0c1f23; }
+#trails section { display: grid; gap: 10px; align-content: start; } #trails section:nth-child(5) { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); } #trails section:nth-child(5) h3 { grid-column: 1 / -1; }
+#trails h3 { font-size: 28px; text-shadow: 0 2px 6px #0c1f23; }
 .trail { position: relative; display: grid; align-content: end; text-align: left; min-height: clamp(128px, 20vh, 200px); padding: 12px 14px; font-weight: 500; font-size: 17px; line-height: 1.25; overflow: hidden; background: #262c2e center/cover; isolation: isolate; }
 .trail::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#0c1f2308 20%, #0c1f23e6 78%); transition: background-color .15s; }
 .trail:hover:not(:disabled) { background-color: #262c2e; box-shadow: inset 0 0 0 4px #ffb01f; }
@@ -99,7 +120,7 @@ tr.me { background: var(--lime); color: var(--ink); font-weight: 700; } tr.me i 
   #bars { bottom: 118px; left: 20px; width: 150px; } #speedbox { top: 84px; bottom: auto; right: 20px; } #kmh { font-size: 54px; } .keys { display: none; }
 }
 @media (max-width: 980px) { #trails { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 640px) { #trails, .cols { grid-template-columns: 1fr; } .trail { min-height: 104px; } #clock { left: 16px; } #pos { font-size: 46px; } #time { font-size: 38px; } #goal { font-size: 18px; } #corner { right: 14px; gap: 12px; } #line, #dots { top: 172px; width: 70vw; } #line { top: 171px; } #note { font-size: 20px; } .card, .bench { padding: 20px; } [data-mode=shop] #shop { padding-top: 40vh; } .bench { min-height: 0; } }
+@media (max-width: 640px) { #trails, .cols, #trails section:nth-child(5) { grid-template-columns: 1fr; } .trail { min-height: 104px; } #clock { left: 16px; } #pos { font-size: 46px; } #time { font-size: 38px; } #goal { font-size: 18px; } #corner { right: 14px; gap: 12px; } #line, #dots { top: 172px; width: 70vw; } #line { top: 171px; } #note { font-size: 20px; } .card, .bench { padding: 20px; } [data-mode=shop] #shop { padding-top: 40vh; } .bench { min-height: 0; } }
 @media (max-height: 760px) { .bench { justify-content: flex-start; padding-block: 16px; } .bench h2 { font-size: 36px; } #parts li { padding: 6px 0; } h1 svg { width: clamp(200px, 22vw, 290px); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (min-width: 1700px) and (min-height: 900px) { #menu, #shop, #pause, #done, #hud { zoom: 1.3; } .trail { min-height: 12.5vh; } #menu { padding-block: 16px; } }

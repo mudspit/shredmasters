@@ -37,6 +37,7 @@ const GAMEKEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 addEventListener('keydown', (e) => {
   if (GAMEKEYS.includes(e.code) && (S.mode === 'race' || S.mode === 'count')) e.preventDefault();
   if (e.repeat) return;
+  if (S.mode === 'splash' && !e.ctrlKey && !e.altKey && !e.metaKey && !['Tab', 'ShiftLeft', 'ShiftRight', 'KeyM', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(e.code) && !/^F\d/.test(e.code)) { e.preventDefault(); enter(); return; }
   keys.add(e.code);
   if (e.code === 'Space') hopQueued = 0.14;
   if (e.code === 'Escape' || e.code === 'KeyP') S.mode === 'shop' ? leaveShop() : togglePause();
@@ -68,17 +69,17 @@ function readInput(i) {
 function loadCourse(id) {
   if (world) { scene.remove(world.group); world.dispose(); }
   S.course = id; track = new Track(COURSES[id]); world = buildWorld(track, renderer); scene.add(world.group); scene.environment = world.env; scene.environmentIntensity = 0.55; painter.cut();
-  scene.fog = new THREE.FogExp2(track.cfg.theme.fog, track.cfg.theme.fogD);
+  camera.far = track.cfg.theme.far || 1000; scene.fog = new THREE.FogExp2(track.cfg.theme.fog, track.cfg.theme.fogD);
   grid();
 }
 function grid() {
   for (const v of S.views) { scene.remove(v.root); v.dispose(); }
   R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.lastRank = S.solo ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false;
   player = makeRider(track, 2.2, 0, { home: 0, miss: 0 }, career.stats); paintBike();
-  const slots = [[2.2, -1.9], [2.2, 1.9], [6, -1.9], [6, 1.9], [6, 0]];
+  const slots = track.slots().slice(1);
   S.riders = [player]; S.views = [];
   if (!S.solo) RIVALS.forEach(([name, col, basePower, grip], i) => {
-    const r = makeRider(track, ...slots[i], { name, ai: true, basePower, grip, miss: 0.07, tough: 0.7, home: slots[i][1] });
+    const r = makeRider(track, ...slots[i], { name, ai: true, basePower, grip, miss: 0.07, tough: 0.7, home: slots[i][1] * track.w });
     const v = new RiderAndBike(col); v.rider = r; v.sense = new RideSense(); r.css = '#' + col.jersey.toString(16).padStart(6, '0'); scene.add(v.root); S.riders.push(r); S.views.push(v);
   });
   cam.y = player.y; cam.vy = cam.roll = cam.pitch = 0; you.sense = new RideSense(); you.rider = player;
@@ -89,6 +90,13 @@ function setMode(m) {
   S.mode = m; document.body.dataset.mode = m; if (m === 'menu') trails(); for (const g of document.querySelectorAll('[data-gold]')) g.textContent = career.s.gold;
   if (m !== 'race') hush(); music(m === 'menu' || m === 'shop');
 }
+function say(t) { $('#loadtxt').textContent = $('#ride').textContent = t; }
+function enter() { // from the poster to the trail list; this click or key also lets the music start
+  if (S.mode !== 'splash') return;
+  setMode('menu'); const s = $('#splash'); if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  s.classList.add('leave'); setTimeout(() => s.classList.remove('leave'), 500);
+}
+$('#splash').addEventListener('click', enter);
 async function start(id) {
   startAudio(); setMode('build'); $('#loadtxt').textContent = 'Building ' + COURSES[id].name + '…';
   await new Promise((r) => setTimeout(r, 60));
@@ -328,7 +336,7 @@ function draw(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = Math.min(0.25, (now - last) / 1000 || 0.016); last = now;
-  if (S.mode === 'load' || S.mode === 'build' || S.manual) return;
+  if (S.mode === 'load' || S.mode === 'splash' || S.mode === 'build' || S.manual) return;
   const dt = Math.min(raw, 0.05);
   if (S.mode !== 'pause') advance(dt);
   draw(S.mode === 'pause' ? 0 : dt);
@@ -343,11 +351,11 @@ function frame(now) {
 (async () => {
   setMode('load');
   initRiderAssets(renderer);
-  await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadLibrary((p) => ($('#loadtxt').textContent = `Loading the trails ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
+  await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
   let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look);
-  loadCourse('downhill'); resize(); setMode('menu'); requestAnimationFrame(frame);
+  loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);
   // test hook, development builds only
   if (import.meta.env.DEV) window.game = { S, get you() { return you; }, THREE, RiderAndBike, loadGLBAssets, get player() { return player; }, get track() { return track; }, renderer, painter, camera, scene, career, grid, openShop, start, advance, draw, keys,
     run(sec, until) { S.manual = true; for (let i = 0; i < sec * 60; i++) { advance(1 / 60); view(1 / 60); if (until?.()) break; } draw(1 / 60); } };
-})().catch((err) => { console.error(err); $('#loadtxt').textContent = 'Could not start: ' + err.message; });
+})().catch((err) => { console.error(err); say('Could not start: ' + err.message); });

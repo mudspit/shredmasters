@@ -8,7 +8,7 @@ for (const cfg of Object.values(COURSES)) {
   const t = new Track(cfg), R = rng(5), dt = 1 / 120;
   const n = {}; for (const i of t.items) n[i.type] = (n[i.type] || 0) + 1;
   console.log(cfg.id, n, 'gardens', t.gardens.length, 'rollers', t.rollers.length, 'drop', t.cy(t.L).toFixed(0));
-  const riders = [0, 1, 2, 3, 4, 5].map((k) => makeRider(t, 2 + (k % 2) * 4, ((k % 3) - 1) * 1.9, { name: 'R' + k, ai: true, basePower: 0.86 + k * 0.05, miss: 0.08, tough: 0.7, home: 0 }));
+  const riders = [0, 1, 2, 3, 4, 5].map((k) => makeRider(t, ...(t.single ? t.slots()[k] : [2 + (k % 2) * 4, ((k % 3) - 1) * 1.9]), { name: 'R' + k, ai: true, basePower: 0.86 + k * 0.05, miss: 0.08, tough: 0.7, home: 0 }));
   let time = 0, bumps = {};
   while (time < 400 && riders.some((r) => !r.finished)) {
     for (const r of riders) {
@@ -25,6 +25,14 @@ for (const cfg of Object.values(COURSES)) {
   console.log('  events', bumps);
   check(riders.every((r) => r.finished), cfg.id + ': all finish');
   check(riders.reduce((a, r) => a + r.crashes, 0) < 14, cfg.id + ': rivals mostly stay upright');
+}
+{ // what the single-track trails promise
+  const T = (id) => new Track(COURSES[id]), bends = (t) => { let n = 0, s = 0; for (let d = 40; d < t.L; d++) { const k = t.curvature(d), q = Math.abs(k) > 0.02 ? Math.sign(k) : s; if (q !== s) { n++; s = q; } } return n; }, drop = (t) => -t.cy(t.L) / t.L;
+  const a = T('sipit'), b = T('skulls'), c = T('dausdos'), big = c.items.filter((o) => o.big && o.r > 2.2).length;
+  check([a, b, c].every((t) => t.half < 1.2), 'one bike wide'); check(bends(a) > 28, `Sipit winds: ${bends(a)} bends`); check(a.gardens.filter((g) => g.roots).length > 8, `Sipit has ${a.gardens.filter((g) => g.roots).length} root sections`);
+  check(b.ramps.length > 10, `3skulls has ${b.ramps.length} jumps`); check(drop(b) > 0.28 && drop(c) > 0.26, `steep: ${(drop(b) * 100).toFixed(0)}% and ${(drop(c) * 100).toFixed(0)}%, others ${(drop(T('skyline')) * 100).toFixed(0)}%`); check(big > 40, `Dausdos has ${big} huge rocks`);
+  check([a, c].every((t) => t.items.every((o) => o.type !== 'tree' || Math.abs(t.lat(o.x, o.dd)) > t.half + 0.7)), 'no tree stands on the trail'); check(c.items.every((o) => !o.big || Math.abs(c.lat(o.x, o.dd)) > c.half + o.r * 0.85), 'no huge rock blocks it');
+  for (const v of [8, 13, 17]) { const r = makeRider(c, c.lip - 9, 0); r.v = v; r.input.pedal = 1; let air = 0, y0 = c.cy(c.lip), low = 0; for (let k = 0; k < 900 && r.d < c.L + 10; k++) { stepRider(c, r, 1 / 120); if (r.air) { air = Math.max(air, r.airTime); low = y0 - r.y; } } check(!r.crashes && air > 1, `finish drop at ${Math.round(v * 3.6)} km/h: ${air.toFixed(1)} s of air, ${low.toFixed(0)} m down, lands upright`); }
 }
 { // a hop clears a log, riding straight in does not
   const t = new Track(COURSES.enduro), log = t.items.find((o) => o.type === 'log');
