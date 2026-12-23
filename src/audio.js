@@ -1,6 +1,6 @@
-// All sound is synthesised, so there are no audio files to license.
+// Ride sounds are synthesised. The intro music is a real recording: "Pulaski Hi and Lois" by El Patapsco, CC BY 2.5 (keep the credit in index.html).
 import { clamp } from './track.js';
-let ctx, master, wind, tyre, chain, noise, clickAt = 0;
+let ctx, master, tune, tuneGain, playing = false, wind, tyre, chain, noise, clickAt = 0;
 export let muted = false;
 
 function loop(type, freq, q) {
@@ -10,13 +10,22 @@ function loop(type, freq, q) {
   return { f, g };
 }
 export function startAudio() {
-  if (ctx) { ctx.resume(); return; }
+  if (ctx) { ctx.resume(); music(playing); return; }
   ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.7;
   const c = ctx.createDynamicsCompressor(); master.connect(c).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = loop('bandpass', 500, 0.6); tyre = loop('lowpass', 220, 0.8); chain = loop('bandpass', 2600, 3);
+  tune = new Audio('music/pulaski-hi-and-lois.mp3'); tune.loop = true; tuneGain = ctx.createGain(); tuneGain.gain.value = 0;
+  ctx.createMediaElementSource(tune).connect(tuneGain).connect(master); music(playing);
 }
+export const awake = () => ctx?.state === 'running';
+export function music(on) { // intro music: fades in on the menu, fades out for the ride
+  playing = on; if (!ctx) return;
+  const go = on && !document.hidden; tuneGain.gain.setTargetAtTime(go ? 0.55 : 0, ctx.currentTime, go ? 0.25 : 0.35);
+  if (go) tune.play().catch(() => {}); else setTimeout(() => { if (!playing || document.hidden) tune.pause(); }, document.hidden ? 0 : 1800);
+}
+document.addEventListener('visibilitychange', () => music(playing));
 export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.05); }
 export function hush() { if (!ctx) return; for (const l of [wind, tyre, chain]) l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
 

@@ -37,6 +37,8 @@ h1 { line-height: 0; } h1 svg { width: clamp(230px, 27vw, 380px); height: auto; 
 .trail:disabled { color: var(--chalk); } .trail:disabled::before { background: #0c1f23b0; }
 .keys { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 17px; }
 .keys kbd { font: 700 15px var(--body); background: var(--chalk); color: var(--ink); padding: 0 7px 1px; border-radius: 3px; margin-right: 5px; }
+.tools [data-act=mute] { background: #0c1f23c4; }
+#credit { margin: 0; font-size: 15px; opacity: .85; } #credit a { color: inherit; }
 
 /* race readout */
 #hud { position: fixed; inset: 0; pointer-events: none; display: none; text-shadow: 0 1px 4px #000b; }

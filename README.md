@@ -9,3 +9,5 @@ First-person mountain bike racing on eight trails in four regions, with times to
 Tuning: medal times, prices and upgrade effects are in `src/career.js`; courses, obstacles and colours are in `src/track.js`; riding and rival AI in `src/sim.js`; bikes, riders and the handlebar view in `src/RiderAndBike.js` (built in code; set `USE_GLB_ASSETS` there to use your own Blender models, and see the notes at the top for naming); camera lens, blur, colour and brushwork in `src/post.js`; forest and materials in `src/world.js`.
 
 Progress is saved in the browser under `shred-save`. After changing a trail, rerun `test/pace.mjs` and update `PAR` in `src/career.js`.
+
+Music: "Pulaski Hi and Lois" by El Patapsco (from https://archive.org/details/ElPatapscoYamanoteLine), licensed CC BY 2.5 (https://creativecommons.org/licenses/by/2.5/), trailing silence trimmed. Keep the credit in the menu.

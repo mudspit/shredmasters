@@ -10,7 +10,7 @@ import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { Painter } from './post.js';
-import { startAudio, sfx, ride, hush, setMuted, muted } from './audio.js';
+import { startAudio, awake, music, sfx, ride, hush, setMuted, muted } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), powerPreference: 'high-performance' });
@@ -87,7 +87,7 @@ function grid() {
 }
 function setMode(m) {
   S.mode = m; document.body.dataset.mode = m; if (m === 'menu') trails(); for (const g of document.querySelectorAll('[data-gold]')) g.textContent = career.s.gold;
-  if (m !== 'race') hush();
+  if (m !== 'race') hush(); music(m === 'menu' || m === 'shop');
 }
 async function start(id) {
   startAudio(); setMode('build'); $('#loadtxt').textContent = 'Building ' + COURSES[id].name + '…';
@@ -107,7 +107,8 @@ function setStyle(v) {
   painter.style = v; painter.cut(); for (const b of document.querySelectorAll('[data-act=style]')) b.textContent = 'Look: ' + LOOKS[v];
   try { localStorage.setItem('shred-style', v); } catch {}
 }
-function toggleMute() { setMuted(!muted); $('#mute').textContent = muted ? 'Sound off' : 'Sound on'; }
+function toggleMute() { setMuted(!muted); for (const b of document.querySelectorAll('[data-act=mute]')) b.textContent = muted ? 'Sound off' : 'Sound on'; }
+for (const ev of ['pointerup', 'keydown']) addEventListener(ev, () => { if (!awake()) startAudio(); }); // browsers allow sound only after the first click or key
 document.addEventListener('click', (e) => {
   const c = e.target.closest('[data-course]'), a = e.target.closest('[data-act]')?.dataset.act;
   if (c) start(c.dataset.course);
