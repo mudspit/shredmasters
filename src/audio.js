@@ -1,5 +1,6 @@
 // Ride sounds are synthesised. The intro music is a real recording: "Pulaski Hi and Lois" by El Patapsco, CC BY 2.5 (keep the credit in index.html).
 import { clamp } from './track.js';
+import { CAST, BREATH } from './voiceClips.js';
 let ctx, master, tune, tuneGain, playing = false, wind, tyre, chain, noise, clickAt = 0;
 export let muted = false;
 
@@ -17,7 +18,7 @@ export function startAudio() {
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = loop('bandpass', 500, 0.6); tyre = loop('lowpass', 220, 0.8); chain = loop('bandpass', 2600, 3);
   tune = new Audio('music/pulaski-hi-and-lois.mp3'); tune.loop = true; tuneGain = ctx.createGain(); tuneGain.gain.value = 0;
-  ctx.createMediaElementSource(tune).connect(tuneGain).connect(master); music(playing);
+  ctx.createMediaElementSource(tune).connect(tuneGain).connect(master); music(playing); loadVoices();
 }
 export const awake = () => ctx?.state === 'running';
 export function music(on) { // intro music: fades in on the menu, fades out for the ride
@@ -27,7 +28,7 @@ export function music(on) { // intro music: fades in on the menu, fades out for 
 }
 document.addEventListener('visibilitychange', () => music(playing));
 export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.05); }
-export function hush() { if (!ctx) return; for (const l of [wind, tyre, chain]) l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
+export function hush() { if (!ctx) return; breathe(0); for (const l of [wind, tyre, chain]) l.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
 
 function burst(freq, dur, vol, type = 'lowpass', q = 1) {
   if (!ctx) return;
@@ -67,3 +68,32 @@ export const sfx = {
   split: () => { tone(660, 0.12, 0.2); tone(990, 0.2, 0.2, 'triangle', 990, 0.1); },
   cheer: () => { for (let i = 0; i < 9; i++) setTimeout(() => burst(900 + Math.random() * 900, 0.6, 0.22, 'bandpass', 2.5), i * 130); [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 0.18, 'triangle', f, i * 0.12)); },
 };
+
+// ------------------------------------------------------------------ rider voices: real recordings, all CC0 (docs/ASSET_LICENSES.md)
+let voices, lungs, effort = 0; const quiet = {}, last = {};
+async function loadVoices() {
+  try {
+    voices = await ctx.decodeAudioData(await (await fetch('voice/riders.mp3')).arrayBuffer());
+    const s = ctx.createBufferSource(); s.buffer = voices; s.loop = true; s.loopStart = BREATH[0]; s.loopEnd = BREATH[0] + BREATH[1];
+    lungs = { s, g: ctx.createGain() }; lungs.g.gain.value = 0; s.connect(lungs.g).connect(master); s.start(0, BREATH[0]);
+  } catch (e) { console.warn('No rider voices', e.message); }
+}
+const breathe = (v) => lungs?.g.gain.setTargetAtTime(v, ctx.currentTime, v ? 0.5 : 0.15);
+const URGENT = { effort: 0, oof: 1, joy: 2, hurt: 3 };
+// who: 'you' or a rival's name. mood: effort, oof, hurt or joy. far: metres away. side: -1 left to 1 right.
+export function voice(who, mood, { vol = 1, far = 0, side = 0 } = {}) {
+  const set = CAST[who]?.[mood]; if (!voices || !set || far > 40) return false;
+  const t = ctx.currentTime, q = quiet[who]; if (q && t < q.until && URGENT[mood] <= q.rank) return false; // one mouth each: only something worse cuts in
+  q?.stop?.(); let i = (Math.random() * set.length) | 0; if (set.length > 1 && last[who + mood] === i) i = (i + 1) % set.length; last[who + mood] = i;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), [at, len] = set[i], rate = 0.96 + Math.random() * 0.08;
+  s.buffer = voices; s.playbackRate.value = rate; g.gain.value = vol / (1 + (far / 9) ** 2); p.pan.value = clamp(side, -0.85, 0.85);
+  s.connect(g).connect(p).connect(master); s.start(t, at, len);
+  quiet[who] = { until: t + len / rate + (mood === 'joy' ? 1.6 : mood === 'effort' ? 0.5 : 0.25), rank: URGENT[mood], stop: () => { g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); s.stop(ctx.currentTime + 0.1); } };
+  return true;
+}
+export function lungsFor(r, dt) { // breathing builds with sprinting and an empty tank, and settles when coasting
+  if (!lungs) return;
+  const want = r.crash > 0 ? 0 : clamp((r.input.sprint && r.input.pedal ? 0.45 : r.input.pedal ? 0.12 : 0) + (1 - r.stamina / 100) * 0.9, 0, 1);
+  effort += (want - effort) * Math.min(1, dt * (want > effort ? 0.9 : 0.28));
+  const talking = quiet.you && ctx.currentTime < quiet.you.until; breathe(talking ? 0.05 : clamp(effort - 0.14, 0, 1) * 0.75); lungs.s.playbackRate.setTargetAtTime(0.88 + effort * 0.3, ctx.currentTime, 0.4);
+}

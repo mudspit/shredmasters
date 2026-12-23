@@ -12,12 +12,14 @@ const wind = { value: 0 };
 async function loadTextures() {
   const L = new THREE.TextureLoader();
   const names = ['dirt.jpg', 'dirt_n.jpg', 'litter.jpg', 'litter_n.jpg', 'bark.jpg', 'bark_n.jpg', 'fibre.jpg', 'fibre_n.jpg', 'rock.jpg', 'rock_n.jpg', 'wood.jpg', 'wood_n.jpg', 'frond.png', 'spray.png', 'wall.png', 'grass.jpg', 'grass_n.jpg', 'sand.jpg', 'sand_n.jpg', 'needle.png', 'tuft.png', 'bloom.png'];
+  const people = L.loadAsync('crowd/people.webp').then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; tex.people = t; });
   await Promise.all(names.map(async (n) => {
     const t = await L.loadAsync('tex/' + n), k = n.split('.')[0];
     if (!k.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
     if (n.endsWith('jpg')) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.flipY = n.endsWith('png') ? false : true; t.anisotropy = 8; tex[k] = t; if (k === 'wall') { t.wrapS = THREE.RepeatWrapping; t.flipY = true; }
   }));
+  await people;
 }
 
 // Foliage: soft upward normals, light bleeding through leaves, gentle sway, alpha that survives distance.
@@ -69,7 +71,7 @@ export async function loadLibrary(onProgress) {
   const loader = new GLTFLoader(), mats = new Map();
   await loadTextures(); onProgress?.(0.4);
   let done = 0;
-  await Promise.all(['fan', 'nature', 'biomes', 'western', 'forest', 'skull'].map(async (n) => {
+  await Promise.all(['nature', 'biomes', 'western', 'forest', 'skull'].map(async (n) => {
     const g = await loader.loadAsync(`models/${n}.glb`);
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -420,13 +422,20 @@ export function buildWorld(track, renderer) {
   for (const f of [1 / 3, 2 / 3]) arch(track, L * f, 'SPLIT ' + (f < 0.5 ? 1 : 2), '#1d1f22', group, mats);
 
   // marshals and spectators, many in hi-vis
-  const fans = [], shirts = [0xff5a08, 0xff5a08, 0x27343f, 0x5b6168, 0x7d2a26, 0xd9d4c8, 0x33513b];
-  const spots = []; for (let i = 0; i < 9; i++) { spots.push([4 + i * 2.6, i % 2 ? 1 : -1]); spots.push([L - 14 + i * 2.8, i % 2 ? 1 : -1]); }
+  // Rendered people on flat cards that turn to the camera: 8 people across, 3 poses down (blender/crowd).
+  const fans = [], spots = []; for (let i = 0; i < 9; i++) { spots.push([4 + i * 2.6, i % 2 ? 1 : -1]); spots.push([L - 14 + i * 2.8, i % 2 ? 1 : -1]); }
   for (const r of track.ramps) spots.push([r.d + 7, 1], [r.d + 9, 1], [r.d + 8, -1]);
+  const cards = [], tints = [0xffffff, 0xf1ece2, 0xe3eaf2].map((color) => new THREE.MeshLambertMaterial({ map: tex.people, color, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }));
+  for (let who = 0; who < 8; who++) for (const flip of [0, 1]) for (let pose = 0; pose < 3; pose++) {
+    const g = new THREE.PlaneGeometry(1.25, 2.5).translate(0, 1.22, 0), uv = g.attributes.uv, n = g.attributes.normal; g.userData.own = true;
+    for (let i = 0; i < 4; i++) { const u = flip ? 1 - uv.getX(i) : uv.getX(i); uv.setXY(i, (who + 0.004 + u * 0.992) / 8, 1 - (pose + 0.997 - uv.getY(i) * 0.994) / 3); n.setXYZ(i, (u - 0.5) * (flip ? -0.7 : 0.7), 0.62, 0.7); }
+    cards.push(g);
+  }
+  let prev = -1;
   for (const [d, s] of spots) {
-    const [x, dd, y, p] = at(d + R(), (track.cfg.shape === 'cliff' && d < L - 30 ? -1 : s) * (lerp(5.1, 6.6, R()) + off * 0.9)), f = lib.fan.clone(); const sh = std(shirts[(R() * 7) | 0]), hat = std([0x15161a, 0xc9c4b8, 0x7a1d1d][(R() * 3) | 0]);
-    f.traverse((m) => { if (m.isMesh) { if (m.material.name === 'jersey') m.material = sh; if (m.material.name === 'accent') m.material = hat; } });
-    f.position.set(x, y, -dd); f.rotation.y = -p.th + s * 1.2; f.scale.setScalar(lerp(0.9, 1.05, R())); f.userData = { y, p: R() * 6, d }; group.add(f); fans.push(f);
+    const [x, dd, y] = at(d + R(), (track.cfg.shape === 'cliff' && d < L - 30 ? -1 : s) * (lerp(5.1, 6.6, R()) + off * 0.9)); let who = (R() * 8) | 0; if (who === prev) who = (who + 3) % 8; prev = who;
+    const f = new THREE.Mesh(cards[who * 6], tints[(R() * 3) | 0]); f.castShadow = true; f.receiveShadow = false; f.position.set(x, y, -dd); f.scale.setScalar(lerp(0.94, 1.05, R()));
+    f.userData = { y, p: R() * 6, d, cards: cards.slice(who * 6 + (R() < 0.5 ? 0 : 3)), beat: lerp(2.1, 3.4, R()) }; group.add(f); fans.push(f);
   }
   // gold: spinning coins near the rider; taken ones hop up and shrink away
   const gold = prims(lib.coin).map((p) => { const im = new THREE.InstancedMesh(p.geometry, p.material, track.coins.length); im.frustumCulled = false; im.castShadow = false; group.add(im); return im; });
@@ -452,7 +461,11 @@ export function buildWorld(track, renderer) {
       wind.value = time; lake?.tick(time, p); skyRoot.position.copy(p); sc.cull(-p.z); rails.cull(-p.z);
       const q = 2; sun.target.position.set(Math.round(p.x / q) * q, Math.round(p.y / q) * q, Math.round((p.z - 20) / q) * q);
       sun.position.copy(sun.target.position).addScaledVector(dir, 95);
-      for (const f of fans) { const near = Math.abs(-p.z - f.userData.d) < 70; f.visible = near; if (near) f.position.y = f.userData.y + Math.abs(Math.sin(time * 6 + f.userData.p)) * 0.09; }
+      for (const f of fans) {
+        const u = f.userData, near = this.showFans !== false && Math.abs(-p.z - u.d) < 90; f.visible = near; if (!near) continue;
+        const t = time * u.beat + u.p, wild = Math.abs(-p.z - u.d) < 26, k = Math.floor(t); // they clap as you come, and go wild as you pass
+        f.geometry = u.cards[wild ? 1 + (k & 1) : k % 5 === 4 ? 1 : 0]; f.position.y = u.y + Math.abs(Math.sin(t * Math.PI)) * (wild ? 0.10 : 0.015); f.rotation.y = Math.atan2(p.x - f.position.x, p.z - f.position.z);
+      }
     },
     dispose() { group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && (o.geometry.userData.own || o.geometry.type !== 'BufferGeometry')) o.geometry.dispose(); }); sun.shadow.map?.dispose(); env.dispose(); },
   };

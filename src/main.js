@@ -10,7 +10,7 @@ import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { Painter } from './post.js';
-import { startAudio, awake, music, sfx, ride, hush, setMuted, muted } from './audio.js';
+import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), powerPreference: 'high-performance' });
@@ -68,7 +68,7 @@ function readInput(i) {
 // ------------------------------------------------------------------ race setup
 function loadCourse(id) {
   if (world) { scene.remove(world.group); world.dispose(); }
-  S.course = id; track = new Track(COURSES[id]); world = buildWorld(track, renderer); scene.add(world.group); scene.environment = world.env; scene.environmentIntensity = 0.55; painter.cut();
+  S.course = id; track = new Track(COURSES[id]); world = buildWorld(track, renderer); world.showFans = crowd === 'on'; scene.add(world.group); scene.environment = world.env; scene.environmentIntensity = 0.55; painter.cut();
   camera.far = track.cfg.theme.far || 1000; scene.fog = new THREE.FogExp2(track.cfg.theme.fog, track.cfg.theme.fogD);
   grid();
 }
@@ -108,6 +108,8 @@ function togglePause() {
   if (S.mode === 'race' || S.mode === 'count') { S.resume = S.mode; setMode('pause'); $('[data-act=resume]').focus(); }
   else if (S.mode === 'pause') setMode(S.resume);
 }
+const asked = new URLSearchParams(location.search).get('crowd'); let crowd = 'on'; try { crowd = localStorage.getItem('shred-crowd') || 'on'; } catch {} if (asked === 'on' || asked === 'off') crowd = asked;
+function setCrowd(v) { crowd = v; if (world) world.showFans = v === 'on'; for (const b of document.querySelectorAll('[data-act=crowd]')) b.textContent = v === 'on' ? 'Crowd on' : 'Crowd off'; try { localStorage.setItem('shred-crowd', v); } catch {} }
 const LOOKS = { bold: 'Bold', real: 'Realistic', painted: 'Painted' };
 const nextLook = () => { const k = Object.keys(LOOKS); return k[(k.indexOf(painter.style) + 1) % k.length]; };
 function setStyle(v) {
@@ -130,6 +132,7 @@ document.addEventListener('click', (e) => {
   if (part || coat) { startAudio(); const had = career.s.gold; (part ? career.upgrade(part) : career.usePaint(coat)) ? career.s.gold < had && sfx.buy() : sfx.no(); shop(); $(part ? `[data-part=${part}]` : `[data-paint=${coat}]`).focus(); }
   if (a === 'menu') { grid(); setMode('menu'); }
   if (a === 'mute') toggleMute();
+  if (a === 'crowd') setCrowd(crowd === 'on' ? 'off' : 'on');
   if (a === 'style') setStyle(nextLook());
   if (a === 'pause') togglePause();
 });
@@ -172,8 +175,18 @@ let noteT = 0;
 function note(txt, cls = '') { const n = $('#note'); n.textContent = txt; n.className = cls; void n.offsetWidth; if (txt) n.classList.add('show'); noteT = 1.5; }
 const rank = (r) => 1 + S.riders.filter((o) => o !== r && (o.finished ? !r.finished || o.finished < r.finished : !r.finished && o.d > r.d)).length;
 
+function shout(r, e, amt) { // what each rider's voice does
+  const me = r === player, dx = r.x - player.x, dd = r.d - player.d, c = Math.cos(player.yaw), s = Math.sin(player.yaw);
+  const o = me ? { vol: 0.9 } : { vol: 1.1, far: Math.hypot(dx, dd), side: (dx * c - dd * s) / 7 };
+  const mood = e === 'crash' ? 'hurt' : e === 'slam' || e === 'log' || e === 'rock' ? 'oof' : e === 'bump' ? (Math.random() < 0.6 ? 'oof' : '') : e === 'hop' ? (Math.random() < (me ? 0.55 : 0.8) ? 'effort' : '')
+    : e === 'land' ? (r.bestAirNow > 1.15 ? 'joy' : amt > 7.5 ? 'oof' : amt > 5 && Math.random() < 0.4 ? 'effort' : '') : '';
+  if (!mood) return; // spaced out in race time, so nobody turns into a parrot
+  const said = r.said ||= {}, gap = { effort: 4, oof: 5, joy: 14, hurt: 0 }[mood] * (me ? 1 : 1.6);
+  if (S.time - (said[mood] ?? -99) >= gap && voice(me ? 'you' : r.name, mood, o)) said[mood] = S.time;
+}
 function events(r) {
   for (const [e, amt] of r.events) {
+    if (S.mode === 'race') shout(r, e, amt);
     if (r !== player) { if (e === 'crash' && Math.abs(r.d - player.d) < 45) { note(`${r.name} is down!`); sfx.crash(); } continue; }
     if (e === 'land') { if (r.bestAirNow > 0.75) note(`${r.bestAirNow.toFixed(1)}s air`, 'good'); sfx.land(amt); } else sfx[e]?.(amt);
     if (e === 'log') note('Hop the logs — Space', 'bad');
@@ -212,7 +225,7 @@ function tick(dt) {
   if (!S.over && !player.finished && S.time > S.target.t) { S.over = true; $('#time').className = 'over'; }
 }
 function finish() {
-  sfx.cheer(); const pos = rank(player); S.res = career.finish(S.course, player.finished, S.splits, S.solo ? 0 : pos); S.pos = pos; S.doneAt = 2.2;
+  sfx.cheer(); const pos = rank(player); if (player.finished <= S.target.t || (!S.solo && pos <= 3)) setTimeout(() => voice('you', 'joy'), 350); S.res = career.finish(S.course, player.finished, S.splits, S.solo ? 0 : pos); S.pos = pos; S.doneAt = 2.2;
   const g = player.finished - S.target.t; note(g <= 0 ? `Time beaten  ${gapTxt(g)}` : `${gapTxt(g)} off the time`, g <= 0 ? 'good' : 'bad'); noteT = 2.2;
 }
 function results() {
@@ -299,7 +312,7 @@ function hud(dt) {
   $('#bal').style.transform = `scaleX(${clamp(player.balance / 100, 0, 1)})`; $('#bal').classList.toggle('low', player.balance < 40);
   $('#sta').style.transform = `scaleX(${player.stamina / 100})`;
   const dots = $('#dots').children, n = S.riders.length; S.riders.forEach((r, i) => { dots[n - 1 - i].style.left = clamp((r.d / track.L) * 100, 0, 100) + '%'; });
-  if (S.mode === 'race' && !S.solo && pos < S.lastRank && S.time > 3 && !player.finished && noteT <= 0) note(`Up to ${ord(pos)}`, 'good');
+  if (S.mode === 'race' && !S.solo && pos < S.lastRank && S.time > 3 && !player.finished && noteT <= 0) { note(`Up to ${ord(pos)}`, 'good'); if (pos <= 3) voice('you', 'joy', { vol: 0.85 }); }
   if (noteT <= 0) S.lastRank = pos;
   if (noteT > 0 && (noteT -= dt) <= 0) $('#note').classList.remove('show');
 }
@@ -321,7 +334,7 @@ function advance(dt) {
   if (S.goT > 0 && (S.goT -= dt) <= 0) $('#count').textContent = '';
   if (S.mode === 'race' || S.mode === 'done') {
     acc = Math.min(acc + dt, 0.1); while (acc >= 1 / 120) { tick(1 / 120); acc -= 1 / 120; }
-    if (S.mode === 'race') ride(player, track.inGarden(player.d));
+    if (S.mode === 'race') { ride(player, track.inGarden(player.d)); lungsFor(player, dt); }
     if (S.doneAt > 0 && (S.doneAt -= dt) <= 0) results();
   }
 }
@@ -353,7 +366,7 @@ function frame(now) {
   initRiderAssets(renderer);
   await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadRiderModel(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
-  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look);
+  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd);
   loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);
   // test hook, development builds only
   if (import.meta.env.DEV) window.game = { S, get you() { return you; }, THREE, RiderAndBike, loadGLBAssets, get player() { return player; }, get track() { return track; }, renderer, painter, camera, scene, career, grid, openShop, start, advance, draw, keys,

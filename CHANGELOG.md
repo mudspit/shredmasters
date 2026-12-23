@@ -6,3 +6,5 @@
 - New sculpted rider for all rivals (`public/models/rider.glb`): real anatomy, cloth-simulated jersey and pants, full-face helmet, goggles, gloves, baked detail and mud. Each rival keeps their colours. Falls back to the old rider if the file cannot load.
 - Bike: round tubes and wheels, staggered tyre knobs, more spokes, trail dirt.
 - Rider build scripts in `blender/rider`, outside assets logged in `docs/ASSET_LICENSES.md`.
+- Rider voices from real CC0 recordings: effort, knocks, crashes, excitement, and breathing that follows sprinting and stamina. Rivals each have their own voice, placed left or right and fading with distance.
+- Stick-figure crowd replaced by eight realistic rendered people on camera-facing cards, with clapping and cheering poses. New menu button turns the crowd on or off (`?crowd=off` also works).
