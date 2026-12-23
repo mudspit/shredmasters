@@ -67,17 +67,16 @@ export async function loadLibrary(onProgress) {
   const loader = new GLTFLoader(), mats = new Map();
   await loadTextures(); onProgress?.(0.4);
   let done = 0;
-  await Promise.all(['cockpit', 'rider', 'nature', 'biomes', 'western', 'forest'].map(async (n) => {
+  await Promise.all(['fan', 'nature', 'biomes', 'western', 'forest'].map(async (n) => {
     const g = await loader.loadAsync(`models/${n}.glb`);
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       const key = n + o.material.name;
-      if (!mats.has(key)) { const m = material(o.material); m.name = o.material.name; mats.set(key, m);
-        if (n === 'cockpit') m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.;'); }; /* marks the bike so speed blur skips it */ }
-      o.material = mats.get(key); o.castShadow = n !== 'cockpit'; o.receiveShadow = true;
+      if (!mats.has(key)) { const m = material(o.material); m.name = o.material.name; mats.set(key, m); }
+      o.material = mats.get(key); o.castShadow = o.receiveShadow = true;
     });
     for (const c of [...g.scene.children]) lib[c.name] = c;
-    onProgress?.(0.4 + ++done * 0.1);
+    onProgress?.(0.4 + ++done * 0.12);
   }));
 }
 const prims = (o) => { const a = []; o.traverse((m) => m.isMesh && a.push(m)); return a; };
@@ -437,41 +436,4 @@ export function buildWorld(track, renderer) {
     },
     dispose() { group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && (o.geometry.userData.own || o.geometry.type !== 'BufferGeometry')) o.geometry.dispose(); }); sun.shadow.map?.dispose(); env.dispose(); },
   };
-}
-
-// ---------------------------------------------------------------- rider visuals
-const UP = new THREE.Vector3(0, 1, 0);
-const at = (x, y, z) => new THREE.Vector3(x, y, z);
-export class RiderView {
-  constructor(c) { // c: jersey, helmet, bike and fork colours
-    this.root = new THREE.Group(); const m = {}, tint = { jersey: c.jersey, accent: c.helmet, paint: c.bike, fork: c.fork };
-    const add = (n) => {
-      const o = lib[n].clone(); this.root.add(o);
-      o.traverse((q) => { const k = q.isMesh && q.material.name; if (k in tint) { m[k] ||= Object.assign(q.material.clone(), { color: new THREE.Color(tint[k]) }); q.material = m[k]; } });
-      return o;
-    };
-    this.bike = add('bike'); this.man = add('rider'); this.wf = add('wheelF'); this.wr = add('wheelR'); this.crank = add('crank'); this.crank.position.set(0, 0.35, 0.17);
-    this.legs = [-1, 1].map((s) => ({ s, thigh: add('thigh'), shin: add('shin'), shoe: add('shoe'), pedal: add('pedal') }));
-  }
-  bone(mesh, a, b) { mesh.position.copy(a).add(b).multiplyScalar(0.5); mesh.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize()); }
-  update(r, t) {
-    this.root.position.set(r.x, r.y, -r.d);
-    let roll = -r.lean * 0.9;
-    if (r.crash > 0) { const k = 1 - r.crash / 1.7; roll = Math.min(1, k * 3) * 1.45; }
-    this.root.rotation.set(r.pitch, -r.yaw, roll, 'YXZ');
-    this.root.visible = !(r.safe > 0 && Math.floor(t * 12) % 2);
-    this.wf.rotation.x = this.wr.rotation.x = -r.wheel; this.crank.rotation.x = -r.crank;
-    const bob = Math.sin(r.crank * 2) * 0.008; this.man.position.y = bob;
-    const L = 0.46;
-    for (const g of this.legs) {
-      const a = r.crank + (g.s > 0 ? Math.PI : 0);
-      const ped = at(g.s * 0.135, 0.35 + Math.cos(a) * 0.165, 0.17 - Math.sin(a) * 0.165);
-      const hip = at(g.s * 0.1, 1.09 + bob, 0.35), ank = ped.clone().add(at(0, 0.12, 0.05));
-      const v = ank.clone().sub(hip), D = Math.min(v.length(), L * 1.98), h = Math.sqrt(Math.max(0, L * L - D * D / 4)), n = v.clone().normalize();
-      const bend = at(0, 0.25, -1).addScaledVector(n, -at(0, 0.25, -1).dot(n)).normalize();
-      const knee = hip.clone().addScaledVector(v, 0.5).addScaledVector(bend, h); knee.x += g.s * 0.04;
-      this.bone(g.thigh, knee, hip); this.bone(g.shin, ank, knee);
-      g.pedal.position.copy(ped); g.shoe.position.copy(ped).add(at(0, 0.009, -0.02));
-    }
-  }
 }

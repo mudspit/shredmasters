@@ -13,7 +13,7 @@ export const PARTS = {
   brakes: { name: 'Brakes', does: 'Brake later', stat: (n) => [`+${n * 12}%`, 'stopping'] },
   frame: { name: 'Frame', does: 'Holds speed, hops higher', stat: (n) => [`−${n * 6}%`, 'drag'] },
 };
-export const PAINTS = { teal: ['Teal', 0, null], orange: ['Orange', 50, 0xc24a08], red: ['Red', 50, 0xa3151a], violet: ['Violet', 50, 0x4b2a86], white: ['White', 50, 0xd9dcdc], gold: ['Gold', 250, 0xc98a1a] };
+export const PAINTS = { teal: ['Charcoal', 0, null], orange: ['Orange', 50, 0xc24a08], red: ['Red', 50, 0xa3151a], violet: ['Violet', 50, 0x4b2a86], white: ['White', 50, 0xd9dcdc], gold: ['Gold', 250, 0xc98a1a] };
 
 export const bikeStats = (p) => ({ power: 1 + p.drive * 0.05, basePower: 1 + p.drive * 0.05, grip: 1 + p.tyres * 0.04, tough: 1 - p.fork * 0.1, susp: p.fork, brakes: 1 + p.brakes * 0.12, drag: 1 - p.frame * 0.06, spring: p.frame * 0.12 });
 

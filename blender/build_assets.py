@@ -1,4 +1,4 @@
-"""Builds the forest and trail props (nature.glb). Bikes and riders are in build_bikes.py."""
+"""Builds the forest and trail props (nature.glb). Bikes and riders are made in src/RiderAndBike.js."""
 import math, os, random, sys
 
 import bpy
