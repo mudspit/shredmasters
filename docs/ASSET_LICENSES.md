@@ -11,6 +11,7 @@
 | Female RPG Voice Starter Pack | same | https://opengameart.org/content/female-rpg-voice-starter-pack | CC0 | 2026-12-24 |
 | Female Exasperated Yell | same | https://opengameart.org/content/female-exasperated-yell | CC0 | 2026-12-24 |
 | Voiceover Pack (40+ lines), by Kenney | same | https://opengameart.org/content/voiceover-pack-40-lines | CC0 | 2026-12-24 |
+| Tagalog shouts: Microsoft Edge read-aloud voices (fil-PH Angelo and Blessica) via `edge-tts`, pitched and reshaped. NOT an open licence: replace with recorded voices or a licensed voice before commercial release | same | https://github.com/rany2/edge-tts | Microsoft service terms | 2026-12-24 |
 | Breathing Tired | same | https://opengameart.org/content/breathing-tired | CC0 | 2026-12-24 |
 
 Clothing, helmet, goggles and textures on the rider are original. The music credit is in the README.
