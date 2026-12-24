@@ -76,11 +76,11 @@ function loadCourse(id) {
 }
 function grid() {
   for (const v of S.views) { scene.remove(v.root); v.dispose(); }
-  R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.lastRank = S.solo ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false; banter.reset();
+  R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.alone = !!(S.solo || track.cfg.solo); S.lastRank = S.alone ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false; banter.reset();
   player = makeRider(track, 2.2, 0, { home: 0, miss: 0 }, career.stats); paintBike();
   const slots = track.slots().slice(1);
   S.riders = [player]; S.views = [];
-  if (!S.solo) RIVALS.forEach(([name, col, basePower, grip], i) => {
+  if (!S.alone) RIVALS.forEach(([name, col, basePower, grip], i) => {
     const r = makeRider(track, ...slots[i], { name, ai: true, basePower, grip, miss: 0.07, tough: 0.7, home: slots[i][1] * track.w });
     const v = new RiderAndBike(col); v.rider = r; v.sense = new RideSense(); r.css = '#' + col.jersey.toString(16).padStart(6, '0'); scene.add(v.root); S.riders.push(r); S.views.push(v);
   });
@@ -147,7 +147,7 @@ function trails() {
   const by = new Map(); for (const id of ORDER) { const c = COURSES[id]; if (!by.has(c.region)) by.set(c.region, []); by.get(c.region).push(id); }
   $('#trails').innerHTML = [...by].map(([region, ids]) => `<section><h3>${region}</h3>${ids.map((id) => {
     const c = COURSES[id], lock = career.locked(id), have = career.tier(id), best = career.best(id), t = career.target(id), won = have ? TIERS.slice(TIERS.indexOf(have)).reverse() : [];
-    return `<button class="trail" style="background-image:url(thumb/${id}.jpg)" ${lock ? 'disabled' : `data-course="${id}"`}>${won.length ? `<span class="won" aria-label="${cap(have)} medal">${won.map((m) => `<i class="medal ${m}"></i>`).join('')}</span>` : ''}<b>${c.name}</b><span>${c.kind}, ${(c.length / 1000).toFixed(2)} km</span>${lock ? `<span class="beat">Win a medal on ${COURSES[lock].name}</span>` : `<span class="beat ${t.tier}"><i class="medal"></i>${t.name === 'your best' ? 'Your best' : 'Time to beat'} ${fmt(t.t)}</span>${best && have !== 'gold' ? `<span>Your best ${fmt(best)}</span>` : ''}`}</button>`;
+    return `<button class="trail" style="background-image:url(thumb/${id}.jpg)" ${lock ? 'disabled' : `data-course="${id}"`}>${won.length ? `<span class="won" aria-label="${cap(have)} medal">${won.map((m) => `<i class="medal ${m}"></i>`).join('')}</span>` : ''}<b>${c.name}</b><span>${c.kind}, ${(c.length / 1000).toFixed(2)} km${c.solo ? ', solo only' : ''}</span>${lock ? `<span class="beat">Win a medal on ${COURSES[lock].name}</span>` : `<span class="beat ${t.tier}"><i class="medal"></i>${t.name === 'your best' ? 'Your best' : 'Time to beat'} ${fmt(t.t)}</span>${best && have !== 'gold' ? `<span>Your best ${fmt(best)}</span>` : ''}`}</button>`;
   }).join('')}</section>`).join('');
   for (const b of document.querySelectorAll('[data-solo]')) b.setAttribute('aria-checked', String((b.dataset.solo === '1') === !!S.solo));
 }
@@ -200,7 +200,7 @@ function events(r) {
     if (e === 'land') { if (r.bestAirNow > 0.75) note(`${r.bestAirNow.toFixed(1)}s air`, 'good'); sfx.land(amt); } else sfx[e]?.(amt);
     if (e === 'log') note('Hop the logs — Space', 'bad');
     if (e === 'slam') note('Hard landing', 'bad');
-    if (e === 'crash') note('Wipeout!', 'bad');
+    if (e === 'crash') note(track.hole(r.d) ? 'Too slow for the gap!' : 'Wipeout!', 'bad');
   }
   r.events.length = 0;
 }
@@ -232,22 +232,23 @@ function tick(dt) {
     note(`Split ${i + 1}  ${fmt(S.time)}  ${gapTxt(g)}`, g > 0 ? 'bad' : 'good'); noteT = 2.4;
     $('#splits').insertAdjacentHTML('beforeend', `<li>Split ${i + 1}  <span class="${g > 0 ? 'down' : 'up'}">${gapTxt(g)}</span></li>`);
   }
+  const o = track.air(player.d); if (o && o !== S.lastAir && o.name && player.air) note(o.name); S.lastAir = o;
   if (!S.over && !player.finished && S.time > S.target.t) { S.over = true; $('#time').className = 'over'; }
 }
 function finish() {
-  sfx.cheer(); const pos = rank(player); if (player.finished <= S.target.t || (!S.solo && pos <= 3)) setTimeout(() => voice('you', 'joy'), 350); S.res = career.finish(S.course, player.finished, S.splits, S.solo ? 0 : pos); S.pos = pos; S.doneAt = 2.2;
+  sfx.cheer(); const pos = rank(player); if (player.finished <= S.target.t || (!S.alone && pos <= 3)) setTimeout(() => voice('you', 'joy'), 350); S.res = career.finish(S.course, player.finished, S.splits, S.alone ? 0 : pos); S.pos = pos; S.doneAt = 2.2;
   const g = player.finished - S.target.t; note(g <= 0 ? `Time beaten  ${gapTxt(g)}` : `${gapTxt(g)} off the time`, g <= 0 ? 'good' : 'bad'); noteT = 2.2;
 }
 function results() {
   setMode('done'); const res = S.res, t = player.finished, par = PAR[S.course], next = ORDER[ORDER.indexOf(S.course) + 1];
   if (res.newMedal) sfx.medal();
   $('#stamp').className = res.tier || ''; $('#res-trail').textContent = COURSES[S.course].name; $('#res-time').textContent = fmt(t);
-  $('#res-title').textContent = [res.newMedal ? cap(res.tier) + ' medal' : '', S.solo ? '' : S.pos === 1 ? 'You won the race' : `${ord(S.pos)} place`, res.record && !res.newMedal ? 'New best' : ''].filter(Boolean).join(', ');
+  $('#res-title').textContent = [res.newMedal ? cap(res.tier) + ' medal' : '', S.alone ? '' : S.pos === 1 ? 'You won the race' : `${ord(S.pos)} place`, res.record && !res.newMedal ? 'New best' : ''].filter(Boolean).join(', ');
   $('#ladder').innerHTML = TIERS.map((k, i) => `<li class="${k} ${t <= par[i] ? '' : 'miss'}"><i class="medal"></i>${cap(k)} ${fmt(par[i])}<span class="${t <= par[i] ? 'up' : ''}">${gapTxt(t - par[i])}</span></li>`).join('') + (res.before ? `<li>Your best was ${fmt(res.before)}<span class="${t <= res.before ? 'up' : 'down'}">${gapTxt(t - res.before)}</span></li>` : '');
   $('#res-sub').textContent = `Top speed ${Math.round(player.maxV * 3.6)} km/h, longest air ${player.bestAir.toFixed(1)} s, ${player.crashes} crash${player.crashes === 1 ? '' : 'es'}`;
   const gold = (n) => `<b><i class="coin"></i>${n}</b>`;
   $('#earned').innerHTML = `<li>Found on the trail (${S.got} of ${track.coins.length})${gold(S.got)}</li>${res.bonus ? `<li>Medal reward${gold(res.bonus)}</li>` : ''}${res.podium ? `<li>Podium, ${ord(S.pos)}${gold(res.podium)}</li>` : ''}<li>In your purse${gold(career.s.gold)}</li>${res.unlocked ? `<li class="up">${COURSES[res.unlocked].name} is now open</li>` : ''}`;
-  const rows = S.solo ? [] : [...S.riders].sort((a, b) => rank(a) - rank(b)), est = (r) => r.finished || S.time + (track.L - r.d) / 9.5;
+  const rows = S.alone ? [] : [...S.riders].sort((a, b) => rank(a) - rank(b)), est = (r) => r.finished || S.time + (track.L - r.d) / 9.5;
   $('#table').innerHTML = rows.map((r, i) => `<tr class="${r === player ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${r.css || '#fff'}"></i>${r.name}</td><td>${i ? '+' + (est(r) - est(rows[0])).toFixed(2) : fmt(est(r))}</td></tr>`).join('');
   const nb = $('#next'), ok = next && !career.locked(next); nb.hidden = !ok; if (ok) { nb.dataset.id = next; nb.textContent = 'Next: ' + COURSES[next].name; }
   $('#done [data-act=retry]').focus();
@@ -275,18 +276,20 @@ function view(dt) {
   const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
   for (let i = 0; i < n; i++) { cam.vy += ((r.y - cam.y) * 420 + (r.vy - cam.vy) * 34) * h; cam.y += cam.vy * h; }
   cam.roll += (-r.lean * 0.55 - cam.roll) * Math.min(1, dt * 9);
-  cam.pitch += (r.pitch - cam.pitch) * Math.min(1, dt * 7);
+  cam.pitch += ((track.cfg.line ? Math.max(r.pitch, -0.3) : r.pitch) - cam.pitch) * Math.min(1, dt * 7);
+  let dive = 0; if (track.cfg.line && r.air && r.crash <= 0) dive = clamp((r.y - track.ground(r.x, r.d + 4, r.y) - 2) * 0.035, 0, 0.27); // eyes on the landing when it is a long way down
+  cam.dive = (cam.dive || 0) + (dive - (cam.dive || 0)) * Math.min(1, dt * 4); const nose = track.cfg.line ? Math.max(r.pitch, -0.3) : r.pitch;
   const k = clamp(r.v / 17, 0, 1.3), sh = r.shake, rough = r.air ? 0 : (r.off ? 0.02 : 0.0055) * k;
   const j = (f, p) => Math.sin(t * f + p) * Math.sin(t * f * 0.37 + p * 2);
   const ped = r.input.pedal && !r.air && r.v < 9 ? Math.sin(r.crank) * 0.022 : 0;
   let crashRoll = 0, crashDrop = 0;
   if (r.crash > 0) { const q = clamp((1.7 - r.crash) / 0.45, 0, 1), s = q * q * (3 - 2 * q); crashRoll = s * 1.25; crashDrop = s * 0.95; }
 
-  you.place(r.x, r.y, -r.d, -r.yaw, r.pitch, -r.lean * 0.8 + ped + crashRoll); shade(you); you.update(dt, you.sense.read(r, dt, 'pov'));
-  const local = new THREE.Vector3(j(31, 2) * (rough + sh * 0.03) - r.lean * 0.18, 1.5 - crashDrop, 0.2).applyEuler(e.set(cam.pitch * 0.8, -r.yaw, 0));
+  you.place(r.x, r.y, -r.d, -r.yaw, nose - cam.dive, -r.lean * 0.8 + ped + crashRoll); shade(you); you.update(dt, you.sense.read(r, dt, 'pov'));
+  const local = new THREE.Vector3(j(31, 2) * (rough + sh * 0.03) - r.lean * 0.18, 1.5 - crashDrop, 0.2).applyEuler(e.set(cam.pitch * 0.8 - cam.dive, -r.yaw, 0));
   camera.position.set(r.x + local.x, cam.y + local.y + j(39, 5) * (rough * 1.6 + sh * 0.06), -r.d + local.z);
   const look = track.yaw(r.d + r.v * 0.7) - r.yaw; // eyes lead into the bend
-  camera.rotation.set(cam.pitch * 0.85 - 0.2 + j(43, 3) * (rough * 0.7 + sh * 0.035), -r.yaw - clamp(look, -0.5, 0.5) * 0.35, cam.roll + crashRoll * 0.8 + j(29, 7) * sh * 0.03, 'YXZ');
+  camera.rotation.set(cam.pitch * 0.85 - 0.2 - cam.dive + j(43, 3) * (rough * 0.7 + sh * 0.035), -r.yaw - clamp(look, -0.5, 0.5) * 0.35, cam.roll + crashRoll * 0.8 + j(29, 7) * sh * 0.03, 'YXZ');
   cam.fov += (lerp(82, 100, clamp(r.v / 19, 0, 1)) - cam.fov) * Math.min(1, dt * 3);
   camera.fov = camera.aspect < 0.8 ? cam.fov + 8 : cam.fov; camera.updateProjectionMatrix();
 }
@@ -318,11 +321,11 @@ const ui = {};
 const put = (k, v) => { if (ui[k] !== v) { ui[k] = v; $('#' + k).textContent = v; } };
 function hud(dt) {
   const pos = rank(player);
-  put('pos', S.solo ? '' : ord(pos)); put('got', String(S.got)); put('time', fmt(player.finished || S.time)); put('kmh', String(Math.round(player.v * 3.6)));
+  put('pos', S.alone ? '' : ord(pos)); put('got', String(S.got)); put('time', fmt(player.finished || S.time)); put('kmh', String(Math.round(player.v * 3.6)));
   $('#bal').style.transform = `scaleX(${clamp(player.balance / 100, 0, 1)})`; $('#bal').classList.toggle('low', player.balance < 40);
   $('#sta').style.transform = `scaleX(${player.stamina / 100})`;
   const dots = $('#dots').children, n = S.riders.length; S.riders.forEach((r, i) => { dots[n - 1 - i].style.left = clamp((r.d / track.L) * 100, 0, 100) + '%'; });
-  if (S.mode === 'race' && !S.solo && pos < S.lastRank && S.time > 3 && !player.finished && noteT <= 0) { note(`Up to ${ord(pos)}`, 'good'); if (pos <= 3) voice('you', 'joy', { vol: 0.85 }); }
+  if (S.mode === 'race' && !S.alone && pos < S.lastRank && S.time > 3 && !player.finished && noteT <= 0) { note(`Up to ${ord(pos)}`, 'good'); if (pos <= 3) voice('you', 'joy', { vol: 0.85 }); }
   if (noteT <= 0) S.lastRank = pos;
   if (noteT > 0 && (noteT -= dt) <= 0) $('#note').classList.remove('show');
 }

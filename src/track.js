@@ -1,6 +1,8 @@
 // Track definition and height field.
 // Track space: d = distance down the mountain (world z = -d), x = world x, lat = metres right of the trail centre.
 
+import { RAMPAGE, HARDLINE, lineLength, layLine, deckY, dress, ridge } from './freeride.js';
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -139,6 +141,27 @@ export const COURSES = {
       hemiSky: 0xaadccc, hemiGround: 0x565a34, hemiI: 1.5, dirt: 0xa88e76, litter: 0x7fae40, turf: 'grass', cliff: 0x8d9284, wet: 0.4, leaf: [0.95, 1.38, 0.62], wallTint: [0.74, 1.12, 0.76], ferns: 0.9, shrubs: 0.6, treeferns: 0.15, roots: 0.22, moss: 1, mountains: [0xa3b6ae, 0x869f92, 0x6c8576],
     },
   },
+  // Freeride: hand-drawn lines (src/freeride.js).
+  rampage: {
+    id: 'rampage', name: 'Rampage', kind: 'Big mountain', region: 'Freeride', shape: 'ridge', solo: true, length: lineLength(RAMPAGE), seed: 211, half: 1.15, line: RAMPAGE, laneTrees: 0.32, boulders: 0.07, jump: [1, 1], coinV: 15,
+    theme: {
+      sunDir: [-0.5, 0.55, -0.32], sun: 0xffdfb4, sunI: 5.2, skyTop: 0x1273cf, skyLow: 0xb4e0f0, fog: 0xd9c3ac, fogD: 0.0017, cloud: 0.15, gate: 1, fence: 0, far: 1600,
+      hemiSky: 0x8fd0e2, hemiGround: 0xc98258, hemiI: 1.95, dirt: 0xf2b48e, litter: 0xe79f78, turf: 'sand', cliff: 0xdb7a4c, band: 2, wet: 0,
+      trees: [['cactus', 0.35, 0.28, 2], ['crag', 0.65, 0.8, 2]], stone: [2.7, 1.35, 0.8],
+      ferns: 0, shrubs: 0.3, woody: 0.12, stones: 2.4, tufts: 0.8, blooms: 0, leaf: [1.5, 1.05, 0.7], tuftTint: [0.95, 0.7, 0.48],
+      peaks: { h: 260, base: 0xa8643f, rock: 0xb9603a, snow: 0, mesa: 1 },
+    },
+  },
+  hardline: {
+    id: 'hardline', name: 'Hard Line', kind: 'Downhill', region: 'Freeride', length: lineLength(HARDLINE), seed: 229, half: 1.05, line: HARDLINE, laneTrees: 0.75, boulders: 0.16, huge: 4.2, jump: [1, 1], coinV: 15,
+    theme: {
+      sunDir: [0.42, 0.7, 0.3], sun: 0xfff2d2, sunI: 4.4, skyTop: 0x4a8fc0, skyLow: 0xd4e6ea, fog: 0xa9bfbe, fogD: 0.0042, cloud: 0.62, gate: 1, fence: 0,
+      hemiSky: 0xbcd8de, hemiGround: 0x565a3c, hemiI: 1.4, dirt: 0x9c8a7a, litter: 0x8fae48, turf: 'grass', cliff: 0x7d848c, wet: 0.45, moss: 1, roots: 0.12,
+      trees: [['pine', 0.9, 0.24, 2], ['crag', 0.1, 0.8, 2]], stone: [0.86, 0.92, 1.02],
+      ferns: 1.7, shrubs: 0.4, woody: 0.5, stones: 3, tufts: 4, blooms: 0.5, leaf: [1.05, 1.3, 0.6], tuftTint: [0.6, 0.7, 0.36],
+      peaks: { h: 240, base: 0x66803f, rock: 0x7c8288, snow: 0 },
+    },
+  },
   dusk: {
     id: 'dusk', name: 'Last Light', kind: 'Downhill', region: 'Autumn Forest', length: 1600, seed: 97,
     curves: [[15, 0.035, 2.2], [2.5, 0.092, 1]],
@@ -155,8 +178,8 @@ export const HALF = 3.2; // half width of a normal trail
 export class Track {
   constructor(cfg) {
     this.cfg = cfg;
-    this.L = cfg.length; this.half = cfg.half || HALF; this.single = this.half < 2; this.w = this.half / HALF; this.drops = [];
-    if (cfg.bends) this.layPath();
+    this.L = cfg.length; this.half = cfg.half || HALF; this.single = this.half < 2; this.w = this.half / HALF; this.drops = []; this.airs = [];
+    if (cfg.line) layLine(this); else if (cfg.bends) this.layPath();
     this.rollers = [];
     this.ramps = [];
     this.items = [];
@@ -198,7 +221,15 @@ export class Track {
   read(t, d) { const q = clamp((d + 70) * 4, 0, t.length - 1.001), i = q | 0; return t[i] + (t[i + 1] - t[i]) * (q - i); }
   // where riders line up: three rows, or one behind the other on single track. The first place is the player's.
   slots() { return this.single ? [2.2, 4.9, 7.6, 10.3, 13, 15.7].map((d) => [d, 0]) : [[2.2, 0], [2.2, -1.9], [2.2, 1.9], [6, -1.9], [6, 1.9], [6, 0]]; }
-  soft(d) { return this.lip && d > this.lip + 1.5 && d < this.L + 6 ? 7 : this.cfg.jump ? 2 : 0; } // dug-in landings forgive more
+  // the jump or drop at d, from its lip to the end of its landing
+  air(d) { return this.airs.find((o) => d > o.lip && d < o.end); }
+  // true where the ground is a hole or a cliff face, not something to ride on
+  hole(d) { return this.airs.some((o) => d > o.lip && d < o.land); }
+  // where a rider goes after a fall: past a hole, or back far enough for a run at the next one
+  safe(d) { for (const o of this.airs) { if (d > o.lip - 1 && d < o.land + 2) return o.land + 3; if (d > o.lip - 30 && d <= o.lip - 1 && o.kind === 'gap') return Math.max(1, o.lip - 30); } return d; }
+  // the speed a jump needs, for riders who cannot see it coming
+  need(d) { const o = this.airs.find((q) => q.kind === 'gap' && d > q.lip - 36 && d < q.lip + 1); return o ? o.v : 0; }
+  soft(d) { if (this.cfg.line) return this.air(d) ? 11.5 : 3; return this.lip && d > this.lip + 1.5 && d < this.L + 6 ? 7 : this.cfg.jump ? 2 : 0; } // dug-in landings forgive more
   cx(d) {
     if (this.xs) return this.read(this.xs, d);
     let x = 0;
@@ -237,6 +268,7 @@ export class Track {
     }
     // banked berm on the outside of bends
     const k = this.curvature(d);
+    if (this.hill) h = lerp(h, this.read(this.hill, d), smooth(18, 75, a)); // cliffs across the trail melt into the hillside
     if (this.single) return this.narrow(x, d, lat, a, sg, k, h);
     if (k * sg < 0) h += clamp(Math.abs(k) * 22, 0, 0.9) * smooth(1.4, 4, a) * (1 - smooth(5, 11, a) * 0.7);
     const t = Math.max(0, a - 3.8);
@@ -256,6 +288,7 @@ export class Track {
   narrow(x, d, lat, a, sg, k, h) { // the same idea, cut to the width of one bike
     const e = this.half, t = Math.max(0, a - e - 0.7), bump = (vnoise(x * 0.11, d * 0.11) - 0.5) * Math.min(t * 0.3, 2.6) + (vnoise(x * 0.4 + 9, d * 0.4) - 0.5) * Math.min(t * 0.2, 0.45);
     if (k * sg < 0) h += clamp(Math.abs(k) * 11, 0, 0.75) * smooth(e * 0.45, e + 0.6, a) * (1 - smooth(e + 1, e + 4, a) * 0.7);
+    if (this.cfg.shape === 'ridge') return ridge(this, x, d, a, sg, h);
     if (this.cfg.shape !== 'cliff') {
       const tilt = 0.55 + 0.25 * Math.sin(d * 0.009 + this.cfg.seed), soft = (t * t) / (t + 3); return h + bump + (lat < 0 ? tilt * soft * 0.9 : -26 * Math.tanh((tilt * soft * 0.8) / 26));
     }
@@ -267,7 +300,7 @@ export class Track {
   // the three skull rocks of 3skulls: [distance, lat, size]
   get skulls() { return this.cfg.id === 'skulls' ? [0.2, 0.48, 0.76].map((f, i) => [this.L * f, -(this.half + 5.6 + i * 0.6), 6 + i * 0.8]) : []; }
   // how far off the line a rider may stray before being put back; the cliff edge is much closer
-  limit(lat) { return this.cfg.shape === 'cliff' && lat > 0 ? this.half + 3 : this.single ? 11 : 15; }
+  limit(lat) { return this.cfg.shape === 'ridge' ? this.half + 3.4 : this.cfg.shape === 'cliff' && lat > 0 ? this.half + 3 : this.single ? 11 : 15; }
   rampH(r, along, across) {
     if (along < 0 || along > r.len || Math.abs(across) > r.hw) return 0;
     return r.h * Math.pow(along / r.len, 1.55);
@@ -275,6 +308,7 @@ export class Track {
   // Rideable ground. y is the rider's height so ramps only count when ridden from the front.
   ground(x, d, y = 1e9) {
     let h = this.terrain(x, d);
+    for (const o of this.airs) if (o.board && d > o.board.d0 && d < o.board.d1 && Math.abs(this.lat(x, d)) < o.board.hw) { const b = deckY(this, o, d); if (b > h && y > b - 0.6) h = b; }
     for (const r of this.ramps) {
       if (Math.abs(d - r.d) > 12) continue;
       const [al, ac] = this.local(r, x, d);
@@ -289,6 +323,7 @@ export class Track {
     const R = rng(this.cfg.seed), { mix, gap, jump } = this.cfg, one = this.single, w = this.w, B = this.cfg.bigDrop, straight = (a, b) => { for (let q = a; q < b; q += 3) if (Math.abs(this.curvature(q)) > 0.008) return false; return true; };
     const add = (o, d, lat) => { this.place(o, d, lat); this.items.push(o); return o; };
     let d = 62, last = '';
+    if (this.cfg.line) { dress(this, R, add); d = this.L; }
     while (d < this.L - (B ? B.lip + 32 : 45)) {
       let pick = R(), type = 'rocks';
       for (const k in mix) { if ((pick -= mix[k]) < 0) { type = k; break; } }
@@ -330,7 +365,7 @@ export class Track {
     }
     if (B) this.ramps.push(add({ type: 'ramp', len: 6, h: 0.5, hw: this.half + 0.1, deck: true }, this.L - B.lip - 6, 0));
     // forest: trunks are solid
-    const T = this.cfg.theme, clear = (o, r) => !one || (Math.abs(this.lat(o.x, o.dd)) > this.half + r && ![17, this.L / 3, this.L * 2 / 3, this.L].some((g) => Math.abs(o.dd - g) < 2.5 && Math.abs(o.lat) < 7) && !(B && o.dd > this.L - B.lip - 8 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.6 + r));
+    const T = this.cfg.theme, clear = (o, r) => !one || (Math.abs(this.lat(o.x, o.dd)) > this.half + r && ![17, this.L / 3, this.L * 2 / 3, this.L].some((g) => Math.abs(o.dd - g) < 2.5 && Math.abs(o.lat) < 7) && !this.airs.some((q) => o.dd > q.lip - 34 && o.dd < q.end + 4 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.7 + r) && !(B && o.dd > this.L - B.lip - 8 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.6 + r));
     for (let q = 30; q < this.L - 20 && this.cfg.boulders; q += lerp(0.5, 1.5, R()) / this.cfg.boulders) { // house-sized rocks the trail squeezes between
       const r = lerp(1.1, this.cfg.huge || 3.2, R() * R() + 0.1), o = this.place({ type: 'rock', big: true, r, v: (R() * 3) | 0, rot: R() * 6.3 }, q, (R() < 0.5 ? -1 : 1) * (this.half + 0.45 + r * 0.95 + R() * R() * 5));
       if (clear(o, r * 0.85 + 0.35)) this.items.push(o);
@@ -372,9 +407,14 @@ export class Track {
         for (let i = 1; i <= 5; i++) { const t = i * 0.13, d = lip + v * t, y = y0 + v * s * t - 4.905 * t * t; put(d, o.lat, 0); const c = this.coins.at(-1); c.y = Math.max(c.y + 0.6, y + 0.75); }
       }
     }
+    for (const o of this.airs) { // strung along the flight of a rider at the right speed
+      const v = o.v || 12, y0 = this.ground(this.cx(o.lip), o.lip), n = 6;
+      let T = 0.2; while (T < 4 && y0 + v * o.kick * T - 4.905 * T * T > this.cy(o.lip + v * T) + 0.2) T += 0.02;
+      for (let i = 1; i <= n; i++) { const t = (T * i) / (n + 0.6); put(o.lip + v * t, 0, 0); const c = this.coins.at(-1); c.y = Math.max(this.cy(o.lip + v * t) + 0.6, y0 + v * o.kick * t - 4.905 * t * t + 0.8); }
+    }
     for (let d = 34; d < this.L - 25;) {
       const n = 4 + ((R() * 3) | 0), lat = lerp(-1.9, 1.9, R()) * (this.single ? 0.12 : 1), end = d + n * 2.2;
-      const clear = !solid.some((o) => o.d > d - 9 && o.d < end + 4 && (o.type !== 'rock' || Math.abs(o.lat - lat) < o.r + (this.single ? 0.3 : 1))) && !solid.some((o) => o.type === 'ramp' && d > o.d && d < o.d + 26);
+      const clear = !solid.some((o) => o.d > d - 9 && o.d < end + 4 && (o.type !== 'rock' || Math.abs(o.lat - lat) < o.r + (this.single ? 0.3 : 1))) && !solid.some((o) => o.type === 'ramp' && d > o.d && d < o.d + 26) && !this.airs.some((o) => end > o.lip - 1 && d < o.end);
       if (clear) { for (let i = 0; i < n; i++) put(d + i * 2.2, lat, 0.75); d = end + lerp(36, 66, R()); } else d += 4;
     }
     this.coins.sort((a, b) => a.d - b.d);

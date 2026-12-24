@@ -10,6 +10,8 @@
 - Stick-figure crowd replaced by eight realistic rendered people on camera-facing cards, with clapping and cheering poses. New menu button turns the crowd on or off (`?crowd=off` also works).
 - Rider voices recast with shouted takes only and a harder helmet-mic sound. Calm spoken lines and slow groans removed. Breathing is now short hard puffs, only when sprinting or nearly spent.
 - First-person view rebuilt (`public/models/cockpit.glb`): real gloved hands wrapped round the grips with a finger on the brake, draped sleeves, sculpted bar, grips, brakes, hoses, stem, crowns, fork and frame. Workshop paint still applies.
+- Two hand-drawn Freeride tracks, open from the start. Rampage (solo only): desert ridge, cliff drops up to 11 m, canyon gaps up to 22 m. Hard Line: technical single track with a rock drop, step-up, step-down, road gap and 27 m class doubles, built to the scale of the real events. Course script in `src/freeride.js`, tests in `test/freeride.test.mjs`.
+- On those tracks the view tips down on long falls, a missed gap puts you back past the canyon, and each big jump shows its name.
 - Tagalog shouts for every rider: "Aray ku!" on a crash, "Nakupo!" or "Woohoo!" on really high jumps, and "Oy! Oy! Oy!" / "Ang bagal mo!" when two riders go side by side. Built by `tools/build_tagalog.py`; timing rules in `src/banter.js`, with tests.
 - Voices on/off button in the menu and pause screen, V key, remembered between visits.
 - Model textures moved to WebP: `rider.glb` 4.2 MB to 2.4 MB.

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, lerp, clamp, smooth, vnoise } from './track.js';
 import { makeRoots, dirtJump, lakeAndVolcano } from './singletrack.js';
+import { deckY } from './freeride.js';
 
 export const lib = {}, tex = {};
 const UNFLIPPED = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
@@ -114,9 +115,17 @@ function groundMaterial(th, w) {
           vec2 q = vec2(p.x + p.y, vW.y); vec3 r1 = texture2D(tR, q * .16).rgb, r2 = texture2D(tR, q.yx * vec2(.05, .031)).rgb;
           vec3 rock = r1 * (.55 + r2.g * 1.9) * uCliff * 1.5;
           float st = vW.y * .9 + (patchy - .7) * 1.6; rock *= mix(1., .74 + .36 * smoothstep(-.3, .6, sin(st) + .6 * sin(st * 2.7 + 1.)), max(uBand, .45));
+          if (uBand > 1.5) { // layered desert sandstone: cream, orange and rust beds, with streaks running down them
+            float along = p.x * .8 + p.y * .6, hw = vW.y + sin(p.x * .021 + p.y * .013) * 2.4 + sin(p.y * .047 - p.x * .031 + 2.) * .9 + sin(along * .33) * .12;
+            float bed = floor(hw * .28), k = fract(sin(bed * 91.7) * 437.5), k2 = fract(hw * .28);
+            vec3 beds = mix(vec3(.56, .175, .065), vec3(.72, .30, .115), k); beds = mix(beds, vec3(.80, .47, .25), step(.78, fract(k * 7.3)) * .75);
+            float fw = fwidth(hw), fine = .9 + .1 * sin(hw * 7.) * smoothstep(.45, .12, fw) + .07 * sin(hw * 17. + 2.) * smoothstep(.18, .05, fw), crack = 1. - .32 * smoothstep(.1, .0, min(k2, 1. - k2));
+            float streak = texture2D(tR, vec2(along * .045, vW.y * .006)).g * 1.5 + texture2D(tR, vec2(along * .21, vW.y * .05)).g * .8;
+            rock = beds * fine * crack * mix(.72, 1.28, clamp(streak, 0., 1.)) * (.82 + r1.g * .9);
+          }
           lit = mix(lit, rock, steep);
         }
-        if (uMoss > .5) { float mo = smoothstep(.5, .95, lump + patchy * .35 + smoothstep(1.2, 3.4, a) * .3 - .25); lit = mix(lit, vec3(.13, .27, .035) * (.55 + lh * 2.6), mo * .72); dirt = mix(dirt, vec3(.16, .22, .05), smoothstep(.72, .95, lump) * smoothstep(.9, 2.4, a) * .7); }
+        if (uMoss > .5) { float mo = smoothstep(.5, .95, lump + patchy * .35 + smoothstep(1.2, 3.4, a) * .3 - .25); lit = mix(lit, vec3(.13, .27, .035) * (.55 + lh * 2.6), mo * .72 * (1. - steep * .8)); dirt = mix(dirt, vec3(.16, .22, .05), smoothstep(.72, .95, lump) * smoothstep(.9, 2.4, a) * .7); }
         diffuseColor.rgb *= mix(lit, dirt, edge);
         gRough = mix(1., mix(.96, .42, wet), edge);
         vec2 nd = mix(texture2D(tDn, p * .36).xy, texture2D(tDn, pr * .23 + .37).xy, smoothstep(.45, .8, patchy)) * 2. - 1.;
@@ -131,16 +140,19 @@ function groundMaterial(th, w) {
 function buildGround(track, group, th) {
   const cols = [];
   if (track.single) for (let a = 0; a <= 5; a += a < 2 ? 0.32 : 0.55) cols.push(a); else for (let a = 0; a <= 5; a += 0.625) cols.push(a);
-  const grow = track.cfg.shape === 'canyon' ? 1.1 : 1.17; for (let a = 6, st = 1.1; a < (track.cfg.shape === 'alpine' || track.cfg.shape === 'cliff' ? 330 : 112); a += st, st *= grow) cols.push(a);
+  const grow = track.cfg.shape === 'canyon' ? 1.1 : 1.17; for (let a = 6, st = 1.1; a < (track.cfg.shape === 'alpine' || track.cfg.shape === 'cliff' || track.cfg.shape === 'ridge' ? 330 : 112); a += st, st *= grow) cols.push(a);
   const lats = [...cols.slice(1).reverse().map((v) => -v), ...cols], W = lats.length;
   const mat = groundMaterial(th, track.w), step = track.single ? 0.9 : 1.1, per = 64;
-  for (let d0 = -45; d0 < track.L + 150; d0 += step * per) {
+  const rows = []; for (let d = -45; d < track.L + 150; d += step) rows.push(d); // extra rows where the trail drops away, so edges stay sharp
+  for (const o of track.airs) { rows.push(o.lip - 0.02, o.lip + 0.3, o.lip + 0.62, o.lip + 1.05, o.lip + 1.55, o.land - 2.3, o.land - 1.7, o.land - 1.1, o.land - 0.5, o.land, o.land + 0.4); }
+  rows.sort((a, b) => a - b); while ((rows.length - 1) % per) rows.push(rows.at(-1) + step);
+  for (let r0 = 0; r0 < rows.length - 1; r0 += per) {
     const pos = [], tr = [], idx = [], nor = [];
     for (let j = 0; j <= per; j++) {
-      const d = d0 + j * step, cx = track.cx(d), cs = Math.cos(track.yaw(d)), gd = track.inGarden(d) ? 1 : 0;
+      const d = rows[r0 + j], cx = track.cx(d), cs = Math.cos(track.yaw(d)), gd = track.inGarden(d) ? 1 : 0, face = track.airs.some((o) => d > o.lip + 0.2 && d < o.land - 0.1) ? 9 : 0; // bare rock, not trail, on cliff faces
       for (const l of lats) {
         const x = cx + l / cs, y = track.terrain(x, d);
-        pos.push(x, y, -d); tr.push(l, d, gd);
+        pos.push(x, y, -d); tr.push(l + Math.sign(l || 1) * face, d, gd);
         const e = 0.4, nx = track.terrain(x - e, d) - track.terrain(x + e, d), nz = track.terrain(x, d + e) - track.terrain(x, d - e), q = 1 / Math.hypot(nx, 2 * e, nz);
         nor.push(nx * q, 2 * e * q, nz * q); // exact normals, so chunks meet without a seam
       }
@@ -324,7 +336,7 @@ export function buildWorld(track, renderer) {
   const at = (d, lat) => { const p = track.place({}, d, lat); return [p.x, p.dd, track.terrain(p.x, p.dd), p]; };
 
   // on a cliff nothing grows out of the rock faces, and nothing but the biggest rocks stands on the trail itself
-  const off = track.half - 3.2, bare = (x, dd, l) => track.single && (Math.abs(track.lat(x, dd)) < track.half + l || (track.cfg.shape === 'cliff' && Math.abs(track.terrain(x + 0.6, dd) - track.terrain(x - 0.6, dd)) > 1.3));
+  const craggy = track.cfg.shape === 'cliff' || !!track.cfg.line, off = track.half - 3.2, bare = (x, dd, l) => track.single && (Math.abs(track.lat(x, dd)) < track.half + l || (craggy && Math.abs(track.terrain(x + 0.6, dd) - track.terrain(x - 0.6, dd)) > 1.3));
   const mossy = (c) => { if (th.moss) { const k = R() * 0.7; c.setRGB(c.r * lerp(1, 0.62, k), c.g * lerp(1, 1.3, k), c.b * lerp(1, 0.42, k)); } return c; };
   const pads = [], wallMat = {}, RK = th.trees || th.chunky ? 'chunk' : 'rock', rails = new Scatter(group);
   for (const o of track.items) {
@@ -332,8 +344,8 @@ export function buildWorld(track, renderer) {
     if (o.type === 'tree') {
       const lean = o.kind === 'treefern' ? 0.1 : 0.05;
       if (o.prop) { sc.add(o.kind + o.v, o.d, mk(o.x, y, o.dd, 1, 1, 1, 0, o.rot, 0), null, 380); continue; }
-      if (track.cfg.shape === 'cliff' && bare(o.x, o.dd, 0)) { o.gone = true; continue; }
-      if (o.kind === 'crag') { sc.add((track.cfg.shape === 'canyon' ? 'butte' : 'crag') + o.v, o.d, mk(o.x, y - o.scale * 0.3, o.dd, o.scale, o.scale * lerp(0.8, 1.5, R()), o.scale, 0, o.rot, 0), stone(0.9, 1.2), 420); continue; }
+      if (craggy && bare(o.x, o.dd, 0)) { o.gone = true; continue; }
+      if (o.kind === 'crag') { sc.add((track.cfg.shape === 'canyon' || track.cfg.shape === 'ridge' ? 'butte' : 'crag') + o.v, o.d, mk(o.x, y - o.scale * 0.3, o.dd, o.scale, o.scale * lerp(0.8, 1.5, R()), o.scale, 0, o.rot, 0), stone(0.9, 1.2), 420); continue; }
       sc.add(o.kind + o.v, o.d, mk(o.x, y, o.dd, o.scale, o.scale * lerp(0.9, 1.15, R()), o.scale, (R() - 0.5) * lean * 2, o.rot, (R() - 0.5) * lean * 2), mossy(shade(0.7, 1.2, 0.22)), th.trees ? 340 : Math.abs(o.lat) < 22 ? 230 : 170);
       if (!track.single && o.kind === 'gum' && Math.abs(o.lat) < 6.6 && Math.abs(track.curvature(o.d)) > 0.012) pads.push([o, y]);
     } else if (o.type === 'rock' && o.big) sc.add(RK + o.v, o.d, mk(o.x, y + o.r * 0.25, o.dd, o.r, o.r * lerp(0.9, 1.35, R()), o.r, 0, o.rot, 0), mossy(stone(0.8, 1.15)), 260);
@@ -350,6 +362,15 @@ export function buildWorld(track, renderer) {
   for (const g of track.gardens) if (!g.roots) for (let i = 0; i < 130; i++) { // embedded stones
     const d = lerp(g.d0, g.d1, R()), [x, dd, y] = at(d, (R() - 0.5) * 7 * (track.single ? 0.45 : 1)), s = lerp(0.08, track.single ? 0.2 : 0.3, R() * R());
     sc.add(RK + ((R() * 3) | 0), d, mk(x, y - s * 0.3, dd, s * 1.3, s * 0.8, s, 0, R() * 6, 0), stone(0.8, 1.2), 90);
+  }
+  for (const o of track.airs) { // timber take-offs on scaffolding, and the road under the road gap
+    if (o.board) { const { d0, d1, hw } = o.board, tilt = Math.atan(o.kick), n = Math.round((d1 - d0) / 0.3), p = (d, l) => track.place({}, d, l), yaw = -track.yaw(o.lip);
+      for (let i = 0; i <= n; i++) { const d = lerp(d0, d1, i / n), q = p(d, 0), b = plank(hw * 2 + ((i * 7) % 3) * 0.09, 0.07, 0.26, i === n ? mats.lip : mats.wood[i % 3]); b.position.set(q.x, deckY(track, o, d) - 0.035, -q.dd); b.rotation.set(Math.atan((deckY(track, o, d + 0.1) - deckY(track, o, d - 0.1)) / 0.2), yaw, 0, 'YXZ'); group.add(b); }
+      for (const l of [-hw + 0.1, hw - 0.1]) { const q = p((o.lip - 1 + d1) / 2, l), b = plank(0.12, 0.2, (d1 - o.lip + 1) / Math.cos(tilt), mats.dark); b.position.set(q.x, deckY(track, o, (o.lip - 1 + d1) / 2) - 0.17, -q.dd); b.rotation.set(tilt, yaw, 0, 'YXZ'); group.add(b);
+        for (const d of [o.lip + 1.1, d1 - 0.25]) { const f = p(d, l), y = deckY(track, o, d) - 0.1, foot = Math.max(track.terrain(f.x, f.dd) - 0.5, y - 26), post = plank(0.14, y - foot, 0.14, mats.dark); post.position.set(f.x, (y + foot) / 2, -f.dd); group.add(post); } }
+      for (let y = 1.4; y < Math.min(24, o.kind === 'gap' ? o.deep : o.h); y += 1.9) { const f = p(d1 - 0.25, 0), b = plank(hw * 2 + 0.3, 0.11, 0.11, mats.dark); b.position.set(f.x, deckY(track, o, d1) - y, -f.dd); b.rotation.y = yaw; group.add(b); } }
+    if (o.road) { const mid = (o.lip + o.land) / 2, pts = [], idx = [], uv = [], hw = 2.6; let k = 0; for (let l = -90; l <= 90; l += 2) { for (const e of [-hw, hw]) { const x = track.cx(mid) + l, y = track.terrain(x, mid) + 0.09; pts.push(x, y, -(mid + e)); uv.push(l / 6, (e + hw) / 6); } if (k++) { const b = k * 2 - 2; idx.push(b - 2, b, b - 1, b, b + 1, b - 1); } }
+      const g = new THREE.BufferGeometry(); g.userData.own = true; g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, surf('dirt', { color: 0x8a8d92, side: THREE.DoubleSide })); m.receiveShadow = true; group.add(m); }
   }
   const L = track.L, side = () => (R() < 0.5 ? -1 : 1);
   const spread = (n, name, a0, a1, pow, s0, s1, tint, far, sink = 0) => { for (let i = 0; i < n; i++) { const d = -25 + R() * (L + 90), a = lerp(a0, a1, Math.pow(R(), pow)), [x, dd, y] = at(d, side() * Math.max(0, a + off)), s = lerp(s0, s1, R()); if (s1 > 0.6 && track.skulls.some((k) => d > k[0] - 30 && d < k[0] + 6 && a > 2.5)) continue; if (s1 > 0.1 && bare(x, dd, s1 > 1.8 ? s * 0.9 + 0.2 : 0.25)) continue; sc.add(typeof name === 'string' ? name : name(), d, mk(x, y - sink * s, dd, s, s, s, (R() - 0.5) * 0.2, R() * 6.3, (R() - 0.5) * 0.2), tint(), far); } };
@@ -416,15 +437,17 @@ export function buildWorld(track, renderer) {
     const [x, dd] = at(d, lat), p = at(d - 24, 0), m = lib.skull0.clone();
     m.position.set(x, track.terrain(track.cx(dd), dd) - size * 0.12, -dd); m.rotation.y = Math.atan2(x - p[0], p[1] - dd); m.scale.setScalar(size); m.traverse((q) => { q.castShadow = q.receiveShadow = true; }); group.add(m);
   }
+  const dry = (d) => { for (let k = 0; k < 90; k++) for (const q of [d - k, d + k]) if (!track.airs.some((o) => q > o.lip - 9 && q < o.end + 2)) return q; return d; }; // no gate in the middle of a jump
   const lake = th.lake && lakeAndVolcano(track, group, th);
   arch(track, track.single ? 18.5 : 9, 'SHRED MASTERS', '#1d1f22', group, mats);
   arch(track, L, 'FINISH', '#a5201c', group, mats);
-  for (const f of [1 / 3, 2 / 3]) arch(track, L * f, 'SPLIT ' + (f < 0.5 ? 1 : 2), '#1d1f22', group, mats);
+  for (const f of [1 / 3, 2 / 3]) arch(track, dry(L * f), 'SPLIT ' + (f < 0.5 ? 1 : 2), '#1d1f22', group, mats);
 
   // marshals and spectators, many in hi-vis
   // Rendered people on flat cards that turn to the camera: 8 people across, 3 poses down (blender/crowd).
   const fans = [], spots = []; for (let i = 0; i < 9; i++) { spots.push([4 + i * 2.6, i % 2 ? 1 : -1]); spots.push([L - 14 + i * 2.8, i % 2 ? 1 : -1]); }
   for (const r of track.ramps) spots.push([r.d + 7, 1], [r.d + 9, 1], [r.d + 8, -1]);
+  for (const o of track.airs) spots.push([o.lip - 5, 1], [o.lip - 7, -1], [o.end - 3, 1], [o.end, -1], [o.end + 2, 1]);
   const cards = [], tints = [0xffffff, 0xf1ece2, 0xe3eaf2].map((color) => new THREE.MeshLambertMaterial({ map: tex.people, color, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }));
   for (let who = 0; who < 8; who++) for (const flip of [0, 1]) for (let pose = 0; pose < 3; pose++) {
     const g = new THREE.PlaneGeometry(1.25, 2.5).translate(0, 1.22, 0), uv = g.attributes.uv, n = g.attributes.normal; g.userData.own = true;
@@ -434,6 +457,7 @@ export function buildWorld(track, renderer) {
   let prev = -1;
   for (const [d, s] of spots) {
     const [x, dd, y] = at(d + R(), (track.cfg.shape === 'cliff' && d < L - 30 ? -1 : s) * (lerp(5.1, 6.6, R()) + off * 0.9)); let who = (R() * 8) | 0; if (who === prev) who = (who + 3) % 8; prev = who;
+    if (track.cfg.line && Math.abs(y - track.cy(dd)) > 2.2) continue; // nobody stands on a cliff face
     const f = new THREE.Mesh(cards[who * 6], tints[(R() * 3) | 0]); f.castShadow = true; f.receiveShadow = false; f.position.set(x, y, -dd); f.scale.setScalar(lerp(0.94, 1.05, R()));
     f.userData = { y, p: R() * 6, d, cards: cards.slice(who * 6 + (R() < 0.5 ? 0 : 3)), beat: lerp(2.1, 3.4, R()) }; group.add(f); fans.push(f);
   }

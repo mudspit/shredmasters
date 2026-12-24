@@ -30,7 +30,7 @@ export function crash(r) {
   r.events.push(['crash', 100]);
 }
 export function respawn(track, r) {
-  r.d = clamp(r.d, 1, track.L - 2);
+  r.d = clamp(track.safe(r.d), 1, track.L - 2);
   const lat = clamp(track.lat(r.x, r.d), ...(track.single ? [-0.4, 0.4] : [-1.2, 1.2]));
   r.yaw = track.yaw(r.d);
   r.x = track.cx(r.d) + lat * Math.cos(r.yaw);
@@ -45,7 +45,7 @@ export function stepRider(track, r, dt) {
   r.shake *= Math.exp(-dt * 5);
   if (r.crash > 0) {
     r.crash -= dt;
-    r.v *= Math.exp(-dt * 3.5);
+    r.v *= Math.exp(-dt * (track.hole(r.d) ? 30 : 3.5)); // nobody slides up a canyon wall
     r.d += Math.cos(r.yaw) * r.v * dt; r.x += Math.sin(r.yaw) * r.v * dt;
     r.y = track.ground(r.x, r.d, r.y); r.vy = 0; r.air = false;
     if (r.crash <= 0) respawn(track, r);
@@ -115,6 +115,7 @@ export function stepRider(track, r, dt) {
       r.shake = Math.max(r.shake, clamp(hit / 14, 0, 0.8));
     }
     r.air = false; r.y = g; r.vy = r.v * gs;
+    if (track.hole(r.d) && r.d > track.air(r.d).lip + 1.2 && g < track.air(r.d).top - 1.5) { r.safe = 0; crash(r); } // came up short
   }
   const targetPitch = r.air ? clamp(Math.atan2(r.vy, Math.max(r.v, 3)) * 0.55, -0.5, 0.4) : Math.atan(r.slope);
   r.pitch += (targetPitch - r.pitch) * Math.min(1, dt * (r.air ? 4 : 12));
@@ -217,6 +218,8 @@ export function think(track, r, riders, player, dt, R) {
   const gap = r.d - player.d, pace = r === player ? 1 : clamp(0.9 - gap * 0.008, 0.66, 1.05);
   const vmax = Math.min(Math.sqrt((9.2 * r.grip) / kk) * pace, track.inGarden(r.d + r.v * 0.7) ? 9.3 : 30, r === player ? 30 : 16.5 * pace * r.basePower);
   if (track.single && r.yield > 0 && r.v > 5) i.brake = Math.max(i.brake, 0.35);
+  const need = track.need(r.d); // never brake or sit in a queue on the way to a gap: the only safe speed is a fast one
+  if (need) { r.power = r.basePower; if (r.v < need) { i.brake = 0; i.pedal = 1; i.sprint = r.stamina > 5; return; } if (r.v > need + 3.5) { i.pedal = 0; i.brake = clamp((r.v - need - 3.5) * 0.5, 0, 1); } return; }
   if (r.v > vmax) { i.brake = Math.max(i.brake, clamp((r.v - vmax) * 0.5, 0, 1)); i.pedal = 0; }
   r.power = r.basePower * pace;
 }
