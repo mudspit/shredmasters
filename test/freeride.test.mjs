@@ -20,8 +20,9 @@ check(COURSES.rampage.solo === true && !COURSES.hardline.solo, 'Rampage is solo 
 { // the hyperspeed gully on Baloc Trail pushes a coasting rider along
   const { makeRider, stepRider } = await import('../src/sim.js');
   const { Track, COURSES } = await import('../src/track.js');
-  const t = new Track(COURSES.baloc), w = t.warps[0], r = makeRider(t, w.d0, 0); r.v = 8;
-  let top = 0, hits = 0; for (let i = 0; i < 120 * 12 && r.d < w.d1; i++) { stepRider(t, r, 1 / 120); top = Math.max(top, r.v); hits += r.events.filter(([e]) => e === 'warp').length; r.events.length = 0; }
-  const ok = top > 20 && hits === 1 && !r.crashes; console.log(ok ? 'ok   baloc: hyperspeed gully boosts to ' + Math.round(top * 3.6) + ' km/h' : 'FAIL baloc: hyperspeed gully'); if (!ok) bad++;
+  const t = new Track(COURSES.baloc), w = t.warps[0], r = makeRider(t, w.d0, 0); r.v = 8; let wide = 0;
+  let top = 0, hits = 0; for (let i = 0; i < 120 * 25 && r.d < w.d1; i++) { stepRider(t, r, 1 / 120); top = Math.max(top, r.v); hits += r.events.filter(([e]) => e === 'warp').length; r.events.length = 0; wide = Math.max(wide, Math.abs(t.lat(r.x, r.d))); }
+  let flips = 0, last = 0; for (let d = w.d0; d < w.d1; d += 2) { const s = Math.sign(t.yaw(d)); if (Math.abs(t.yaw(d)) > 0.5 && s !== last) { flips++; last = s; } }
+  const ok = top > 19 && hits === 1 && !r.crashes && r.d >= w.d1 && wide < 1.3 && flips >= 9; console.log(ok ? 'ok   baloc: hyperspeed gully: ' + flips + ' switchbacks at up to ' + Math.round(top * 3.6) + ' km/h, ' + wide.toFixed(2) + ' m off line' : 'FAIL baloc: hyperspeed gully'); if (!ok) bad++;
 }
 process.exit(bad ? 1 : 0);

@@ -142,7 +142,7 @@ export const COURSES = {
     },
   },
   baloc: {
-    id: 'baloc', name: 'Baloc Trail', kind: 'Enduro', region: 'Single Track', shape: 'alpine', length: lineLength(BALOC), seed: 251, half: 0.95, line: BALOC, palms: [[20, 150], [330, 420], [600, 690], [1170, 1420]], laneTrees: 1.2, boulders: 0.05, jump: [1, 1], coinV: 15,
+    id: 'baloc', name: 'Baloc Trail', kind: 'Enduro', region: 'Single Track', shape: 'alpine', length: lineLength(BALOC), seed: 251, half: 0.95, line: BALOC, palms: [[20, 150], [330, 420], [600, 690], [1340, 1600]], laneTrees: 1.2, boulders: 0.05, jump: [1, 1], coinV: 15,
     theme: {
       sunDir: [-0.4, 0.75, 0.3], sun: 0xf6ffd4, sunI: 4.6, skyTop: 0x2f97c4, skyLow: 0xcdeee4, fog: 0x93bfa4, fogD: 0.0045, cloud: 0.35, gate: 1, fence: 0, chunky: 1, toads: 0.45,
       hemiSky: 0xaee2cc, hemiGround: 0x3f5a22, hemiI: 1.55, dirt: 0x9a775a, litter: 0x6fb52e, turf: 'grass', cliff: 0x76825f, wet: 0.4, leaf: [0.85, 1.45, 0.55], wallTint: [0.68, 1.18, 0.68], ferns: 2, treeferns: 0.3, roots: 0.3, moss: 1, view: 1, shrubs: 0.5, tufts: 3, blooms: 0.6, tuftTint: [0.45, 0.66, 0.3],

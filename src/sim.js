@@ -72,8 +72,9 @@ export function stepRider(track, r, dt) {
 
   const warp = track.inWarp(r.d);
   if (warp) {
-    r.yaw += (track.yaw(r.d + 6) - r.yaw) * Math.min(1, dt * 2.5);
-    const c = track.cx(r.d), over = r.x - c - clamp(r.x - c, -0.9, 0.9); r.x -= over * Math.min(1, dt * 6);
+    r.yaw += (track.yaw(r.d + 1 + r.v * 0.12) - r.yaw) * Math.min(1, dt * 7); // the banked walls carry you round; steering still picks the line
+    const c = track.cx(r.d), k = Math.cos(track.yaw(r.d)), l = (r.x - c) * k; // l: metres square off the line
+    if (Math.abs(l) > 0.8) r.x = c + (Math.sign(l) * Math.min(1.2, 0.8 + (Math.abs(l) - 0.8) * (1 - Math.min(1, dt * 8)))) / k;
     if (!r.warped) { r.warped = true; r.events.push(['warp', 0]); }
   } else r.warped = false;
 
@@ -93,7 +94,7 @@ export function stepRider(track, r, dt) {
       if (r.v > 9.5) r.balance -= (r.v - 9.5) * 5.5 * dt * r.tough;
       if (r.balance <= 0) crash(r);
     }
-    if (warp && r.v < 24) a += 11 * (1 - i.brake); // hyperspeed gully: up to about 86 km/h
+    if (warp && r.v < 22) a += 11 * (1 - i.brake); // hyperspeed gully: up to about 80 km/h
     a -= i.brake * 7.5 * r.brakes;
     r.v = Math.max(0, r.v + a * dt);
     if (r.v < 0.6 && i.pedal > 0) r.v = Math.max(r.v, 0.6);

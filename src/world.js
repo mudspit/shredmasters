@@ -376,13 +376,14 @@ export function buildWorld(track, renderer) {
       const g = new THREE.BufferGeometry(); g.userData.own = true; g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, surf('dirt', { color: 0x8a8d92, side: THREE.DoubleSide })); m.receiveShadow = true; group.add(m); }
   }
   for (const w of track.warps || []) { // the gully: dirt walls, then trees and palms along the lips, tipped in over the trail
+    const off2 = (d, l) => track.cx(d) + l / Math.cos(track.yaw(d)); // square off the line, however hard it is turning
     buildGully(track, w, group, surf('dirt', { color: new THREE.Color(th.dirt).multiplyScalar(1.05), vertexColors: true, side: THREE.DoubleSide }), surf('grass', { color: new THREE.Color(th.litter), side: THREE.DoubleSide }));
-    for (let d = w.d0 + 3; d < w.d1 - 3; d += lerp(0.45, 0.85, R())) for (const sd of [-1, 1]) { const s = lerp(0.6, 1.25, R()); sc.add('fern', d, mk(track.cx(d) + sd * lerp(3.0, 3.6, R()), track.cy(d) + lerp(2.7, 3.0, R()), d, s, s, s, 0, R() * 6.3, sd * lerp(0.2, 0.9, R())), shade(0.7, 1.3, 0.2), 90); } // ragged growth along both lips
+    for (let d = w.d0 + 3; d < w.d1 - 3; d += lerp(0.45, 0.85, R())) for (const sd of [-1, 1]) { const s = lerp(0.6, 1.25, R()); sc.add('fern', d, mk(off2(d, sd * lerp(3.0, 3.6, R())), track.cy(d) + lerp(2.7, 3.0, R()), d, s, s, s, 0, R() * 6.3, sd * lerp(0.2, 0.9, R())), shade(0.7, 1.3, 0.2), 90); } // ragged growth along both lips
     for (let d = w.d0 + 4, n = 0; d < w.d1 - 3; d += lerp(1.6, 2.6, R()), n++) for (const sd of [-1, 1]) {
-      const palm = n % 3 === 0, x = track.cx(d) + sd * lerp(3.5, 4.3, R()), y = track.cy(d) + 2.7, s = palm ? lerp(0.7, 0.95, R()) : lerp(0.75, 1.1, R());
+      const palm = n % 3 === 0, x = off2(d, sd * lerp(3.5, 4.3, R())), y = track.cy(d) + 2.7, s = palm ? lerp(0.7, 0.95, R()) : lerp(0.75, 1.1, R());
       sc.add(palm ? 'palm' + (n % 2) : n % 3 === 1 ? 'treefern' + (R() * 2 | 0) : 'gum' + (R() * 3 | 0), d, mk(x, y, d, s, s, s, (R() - 0.5) * 0.15, sd < 0 ? (R() - 0.5) * 0.5 : Math.PI + (R() - 0.5) * 0.5, sd * lerp(0.18, 0.4, R())), shade(0.75, 1.15, 0.2), 230);
-      const fx = track.cx(d) + sd * 3.1; sc.add('fern', d, mk(fx, track.cy(d) + 2.75, d, 1.3, 1.3, 1.3, 0, R() * 6.3, sd * 0.7), shade(0.8, 1.2, 0.2), 90);
-      const [ra, rh] = [[2.55, 0.55], [2.84, 1.15], [3.02, 1.75]][(R() * 3) | 0]; sc.add(RK + ((R() * 3) | 0), d, mk(track.cx(d) + sd * ra, track.cy(d) + rh, d + R() * 2, 0.22, 0.2, 0.22, R(), R() * 6.3, R()), stone(0.7, 1.1), 90);
+      const fx = off2(d, sd * 3.1); sc.add('fern', d, mk(fx, track.cy(d) + 2.75, d, 1.3, 1.3, 1.3, 0, R() * 6.3, sd * 0.7), shade(0.8, 1.2, 0.2), 90);
+      const [ra, rh] = [[2.55, 0.55], [2.84, 1.15], [3.02, 1.75]][(R() * 3) | 0]; sc.add(RK + ((R() * 3) | 0), d, mk(off2(d, sd * ra), track.cy(d) + rh, d, 0.22, 0.2, 0.22, R(), R() * 6.3, R()), stone(0.7, 1.1), 90);
     }
   }
   const L = track.L, side = () => (R() < 0.5 ? -1 : 1);

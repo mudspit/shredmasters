@@ -25,14 +25,14 @@ export const HARDLINE = [
 ];
 
 // Baloc Trail: single track through green hills. Sharp S-bends both ways, three climbs, and one big jump at the line.
-const bends = (n, len, swing, slope) => Array.from({ length: n }, (_, i) => ['turn', len, i % 2 ? -swing : swing, slope]);
+const bends = (n, len, swing, slope, extras) => Array.from({ length: n }, (_, i) => ['turn', len, i % 2 ? -swing : swing, slope, extras]);
 export const BALOC = [
   ['run', 46, 0.14], ...bends(6, 26, 0.8, 0.17), ['turn', 24, 0, 0.1],
   ['run', 62, -0.12, { climb: 1 }], ['turn', 30, 0.45, -0.1], ['turn', 30, 0, -0.08],
   ['run', 16, 0.16], ['run', 18, 0.2, { roots: 1 }], ...bends(6, 24, 0.82, 0.18), ['turn', 24, 0, 0.14], ['run', 20, 0.16, { rocks: 1 }],
   ['run', 56, -0.13, { climb: 1 }], ['turn', 30, -0.5, -0.11], ['turn', 30, 0, -0.08],
   ['run', 20, 0.18], ['run', 18, 0.22, { garden: 1 }], ...bends(5, 26, 0.78, 0.17), ['turn', 26, 0, 0.14], ['run', 14, 0.18, { log: 1 }],
-  ['run', 130, 0.1, { warp: 1 }], // the hyperspeed gully: dead straight, and the climb after it takes the speed back off
+  ['run', 22, 0.12, { warp: 1 }], ...bends(10, 24, 0.8, 0.14, { warp: 1 }), ['turn', 24, 0, 0.12, { warp: 1 }], ['run', 16, 0.1, { warp: 1 }], // the hyperspeed gully: ten switchbacks flat out, and the climb after takes the speed back off
   ['run', 54, -0.14, { climb: 1 }], ['turn', 30, 0.4, -0.1], ['turn', 30, 0, -0.06],
   ['run', 16, 0.2], ...bends(4, 26, 0.75, 0.2), ['turn', 28, 0, 0.18], ['run', 56, 0.34],
   ['gap', 20, 5, 0.5, 28, { kick: 0.34, lip: 7, deep: 9, deck: 1, name: 'Finish jump' }], ['run', 8, 0.04],
@@ -50,7 +50,7 @@ export function layLine(track) {
   for (const p of track.cfg.line) {
     const [kind, a, b, c, e] = p;
     if (kind === 'run') { const o = c || {}, d0 = d; roll(a, b, o.chute ? 5 : 9); track.runs.push({ d0, d1: d, slope: b, ...o }); continue; }
-    if (kind === 'turn') { K.push([d, head]); roll(a, c); head = b; K.push([d, head]); continue; }
+    if (kind === 'turn') { const d0 = d; K.push([d, head]); roll(a, c); head = b; K.push([d, head]); if (e) track.runs.push({ d0, d1: d, slope: c, ...e }); continue; }
     const o = { ...HARD[kind], ...(kind === 'drop' ? c && e : p[5]) }, start = d;
     roll(o.lip, -o.kick, o.lip);
     const lip = d, top = h, i0 = at(d);
@@ -80,7 +80,7 @@ export function deckY(track, o, d) { return d <= o.lip ? track.cy(d) + 0.05 : o.
 
 // Rocks, roots and logs that belong to a run.
 export function dress(track, R, add) {
-  track.warps = track.runs.filter((r) => r.warp).map((r) => ({ d0: r.d0 + 10, d1: r.d1 - 4 }));
+  track.warps = track.runs.filter((r) => r.warp).reduce((all, r) => { const w = all.at(-1); if (w && r.d0 < w.d1 + 0.5) w.d1 = r.d1; else all.push({ d0: r.d0, d1: r.d1 }); return all; }, []).map((w) => ({ d0: w.d0 + 8, d1: w.d1 - 4 }));
   for (const r of track.runs) {
     if (r.roots) track.gardens.push({ d0: r.d0 + 1, d1: r.d1 - 1, roots: true });
     if (r.garden) track.gardens.push({ d0: r.d0 + 2, d1: r.d1 - 2 });
