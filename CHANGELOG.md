@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: online leaderboard, stage 1 (`feature/leaderboard`)
+
+- New "Ranked: online times" mode: solo, stock bike. Riders give a name, country and optional town; no login.
+- Top 100 per trail. A trail layout change starts a new board for it.
+- Server (`api/scores.js`) refuses impossible times and limits posting. It cannot yet prove a run was ridden.
+- Needs `DATABASE_URL` (Neon Postgres), set for Preview only until approved for production.
+
 ## Unreleased: forest gully and coconut palms (`feature/baloc-tunnel`)
 
 - Baloc Trail gains a forest gully (curved dirt walls, open sky, trees leaning in) before the last climb, ten fast switchbacks boosting riders to about 80 km/h, with new medal times.
