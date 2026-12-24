@@ -32,6 +32,7 @@ export const BALOC = [
   ['run', 16, 0.16], ['run', 18, 0.2, { roots: 1 }], ...bends(6, 24, 0.82, 0.18), ['turn', 24, 0, 0.14], ['run', 20, 0.16, { rocks: 1 }],
   ['run', 56, -0.13, { climb: 1 }], ['turn', 30, -0.5, -0.11], ['turn', 30, 0, -0.08],
   ['run', 20, 0.18], ['run', 18, 0.22, { garden: 1 }], ...bends(5, 26, 0.78, 0.17), ['turn', 26, 0, 0.14], ['run', 14, 0.18, { log: 1 }],
+  ['run', 130, 0.1, { warp: 1 }], // the hyperspeed gully: dead straight, and the climb after it takes the speed back off
   ['run', 54, -0.14, { climb: 1 }], ['turn', 30, 0.4, -0.1], ['turn', 30, 0, -0.06],
   ['run', 16, 0.2], ...bends(4, 26, 0.75, 0.2), ['turn', 28, 0, 0.18], ['run', 56, 0.34],
   ['gap', 20, 5, 0.5, 28, { kick: 0.34, lip: 7, deep: 9, deck: 1, name: 'Finish jump' }], ['run', 8, 0.04],
@@ -79,6 +80,7 @@ export function deckY(track, o, d) { return d <= o.lip ? track.cy(d) + 0.05 : o.
 
 // Rocks, roots and logs that belong to a run.
 export function dress(track, R, add) {
+  track.warps = track.runs.filter((r) => r.warp).map((r) => ({ d0: r.d0 + 10, d1: r.d1 - 4 }));
   for (const r of track.runs) {
     if (r.roots) track.gardens.push({ d0: r.d0 + 1, d1: r.d1 - 1, roots: true });
     if (r.garden) track.gardens.push({ d0: r.d0 + 2, d1: r.d1 - 2 });

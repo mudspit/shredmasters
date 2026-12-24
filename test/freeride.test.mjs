@@ -16,4 +16,12 @@ check(COURSES.rampage.solo === true && !COURSES.hardline.solo, 'Rampage is solo 
 { const t = new Track(COURSES.baloc), climbs = t.runs.filter((r) => r.climb);
   check(climbs.length === 3 && climbs.every((r) => t.cy(r.d1) > t.cy(r.d0) + 4), `baloc: three climbs (${climbs.map((r) => (t.cy(r.d1) - t.cy(r.d0)).toFixed(1) + ' m').join(', ')})`);
   check(t.airs.length === 1 && t.L - t.airs[0].lip < 60, 'baloc: the one big jump is at the finish'); }
+
+{ // the hyperspeed gully on Baloc Trail pushes a coasting rider along
+  const { makeRider, stepRider } = await import('../src/sim.js');
+  const { Track, COURSES } = await import('../src/track.js');
+  const t = new Track(COURSES.baloc), w = t.warps[0], r = makeRider(t, w.d0, 0); r.v = 8;
+  let top = 0, hits = 0; for (let i = 0; i < 120 * 12 && r.d < w.d1; i++) { stepRider(t, r, 1 / 120); top = Math.max(top, r.v); hits += r.events.filter(([e]) => e === 'warp').length; r.events.length = 0; }
+  const ok = top > 20 && hits === 1 && !r.crashes; console.log(ok ? 'ok   baloc: hyperspeed gully boosts to ' + Math.round(top * 3.6) + ' km/h' : 'FAIL baloc: hyperspeed gully'); if (!ok) bad++;
+}
 process.exit(bad ? 1 : 0);

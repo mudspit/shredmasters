@@ -70,6 +70,13 @@ export function stepRider(track, r, dt) {
   r.yaw = clamp(r.yaw, -1.35, 1.35);
   r.lean += (clamp((turn * r.v) / 14, -0.55, 0.55) - r.lean) * Math.min(1, dt * 8);
 
+  const warp = track.inWarp(r.d);
+  if (warp) {
+    r.yaw += (track.yaw(r.d + 6) - r.yaw) * Math.min(1, dt * 2.5);
+    const c = track.cx(r.d), over = r.x - c - clamp(r.x - c, -0.9, 0.9); r.x -= over * Math.min(1, dt * 6);
+    if (!r.warped) { r.warped = true; r.events.push(['warp', 0]); }
+  } else r.warped = false;
+
   const fx = Math.sin(r.yaw), fd = Math.cos(r.yaw);
 
   // --- speed
@@ -86,6 +93,7 @@ export function stepRider(track, r, dt) {
       if (r.v > 9.5) r.balance -= (r.v - 9.5) * 5.5 * dt * r.tough;
       if (r.balance <= 0) crash(r);
     }
+    if (warp && r.v < 24) a += 11 * (1 - i.brake); // hyperspeed gully: up to about 86 km/h
     a -= i.brake * 7.5 * r.brakes;
     r.v = Math.max(0, r.v + a * dt);
     if (r.v < 0.6 && i.pedal > 0) r.v = Math.max(r.v, 0.6);

@@ -142,7 +142,7 @@ export const COURSES = {
     },
   },
   baloc: {
-    id: 'baloc', name: 'Baloc Trail', kind: 'Enduro', region: 'Single Track', shape: 'alpine', length: lineLength(BALOC), seed: 251, half: 0.95, line: BALOC, laneTrees: 1.2, boulders: 0.05, jump: [1, 1], coinV: 15,
+    id: 'baloc', name: 'Baloc Trail', kind: 'Enduro', region: 'Single Track', shape: 'alpine', length: lineLength(BALOC), seed: 251, half: 0.95, line: BALOC, palms: [[20, 150], [330, 420], [600, 690], [1170, 1420]], laneTrees: 1.2, boulders: 0.05, jump: [1, 1], coinV: 15,
     theme: {
       sunDir: [-0.4, 0.75, 0.3], sun: 0xf6ffd4, sunI: 4.6, skyTop: 0x2f97c4, skyLow: 0xcdeee4, fog: 0x93bfa4, fogD: 0.0045, cloud: 0.35, gate: 1, fence: 0, chunky: 1, toads: 0.45,
       hemiSky: 0xaee2cc, hemiGround: 0x3f5a22, hemiI: 1.55, dirt: 0x9a775a, litter: 0x6fb52e, turf: 'grass', cliff: 0x76825f, wet: 0.4, leaf: [0.85, 1.45, 0.55], wallTint: [0.68, 1.18, 0.68], ferns: 2, treeferns: 0.3, roots: 0.3, moss: 1, view: 1, shrubs: 0.5, tufts: 3, blooms: 0.6, tuftTint: [0.45, 0.66, 0.3],
@@ -325,6 +325,7 @@ export class Track {
     }
     return h;
   }
+  inWarp(d, pad = 0) { return !!this.warps?.some((w) => d > w.d0 - pad && d < w.d1 + pad); }
   near(d) { return this.buckets.get(Math.floor(d / 10)) || []; }
 
   populate() {
@@ -373,7 +374,7 @@ export class Track {
     }
     if (B) this.ramps.push(add({ type: 'ramp', len: 6, h: 0.5, hw: this.half + 0.1, deck: true }, this.L - B.lip - 6, 0));
     // forest: trunks are solid
-    const T = this.cfg.theme, clear = (o, r) => !one || (Math.abs(this.lat(o.x, o.dd)) > this.half + r && ![17, this.L / 3, this.L * 2 / 3, this.L].some((g) => Math.abs(o.dd - g) < 2.5 && Math.abs(o.lat) < 7) && !this.airs.some((q) => o.dd > q.lip - 34 && o.dd < q.end + 4 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.7 + r) && !(B && o.dd > this.L - B.lip - 8 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.6 + r));
+    const T = this.cfg.theme, clear = (o, r) => !one || (Math.abs(this.lat(o.x, o.dd)) > this.half + r && !(this.inWarp(o.dd, 3) && Math.abs(this.lat(o.x, o.dd)) < 6.5) && ![17, this.L / 3, this.L * 2 / 3, this.L].some((g) => Math.abs(o.dd - g) < 2.5 && Math.abs(o.lat) < 7) && !this.airs.some((q) => o.dd > q.lip - 34 && o.dd < q.end + 4 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.7 + r) && !(B && o.dd > this.L - B.lip - 8 && Math.abs(this.lat(o.x, o.dd)) < this.half + 1.6 + r));
     for (let q = 30; q < this.L - 20 && this.cfg.boulders; q += lerp(0.5, 1.5, R()) / this.cfg.boulders) { // house-sized rocks the trail squeezes between
       const r = lerp(1.1, this.cfg.huge || 3.2, R() * R() + 0.1), o = this.place({ type: 'rock', big: true, r, v: (R() * 3) | 0, rot: R() * 6.3 }, q, (R() < 0.5 ? -1 : 1) * (this.half + 0.45 + r * 0.95 + R() * R() * 5));
       if (clear(o, r * 0.85 + 0.35)) this.items.push(o);
@@ -399,6 +400,16 @@ export class Track {
         let kind = T.props[(Q() * T.props.length) | 0]; if (kind === last) kind = T.props[(T.props.indexOf(kind) + 1) % T.props.length]; last = kind;
         const sd = Q() < 0.5 ? -1 : 1, [far, r] = size[kind], o = this.place({ type: 'tree', kind, v: 0, prop: true, scale: 1, r }, q, sd * far); o.rot = -sd * lerp(0.7, 1.15, Q()) - o.th;
         this.items = this.items.filter((e) => e.type !== 'tree' || e.prop || Math.hypot(e.x - o.x, e.dd - o.dd) > r + 2.5 + (e.kind === 'crag' ? e.scale : 0)); this.items.push(o);
+      }
+    }
+    if (this.cfg.palms) { // coconut groves: thin out the forest there so the crowns show
+      const Q = rng(this.cfg.seed + 41);
+      for (const [a, b] of this.cfg.palms) {
+        this.items = this.items.filter((e) => e.type !== 'tree' || e.dd < a || e.dd > b || Math.abs(e.lat) > 24 || Q() < 0.12);
+        for (let q = a, side = 1; q < b && q < this.L + 60; q += lerp(3, 6, Q()), side = -side) {
+          const o = this.place({ type: 'tree', kind: 'palm', v: (Q() * 3) | 0, scale: lerp(0.8, 1.2, Q()), rot: Q() * 6.3, r: 0.22 }, q, side * lerp(this.half + 2, 12, Q()));
+          if (clear(o, 1.2)) this.items.push(o);
+        }
       }
     }
     this.items.sort((a, b) => a.d - b.d);

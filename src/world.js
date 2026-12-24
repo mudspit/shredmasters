@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, lerp, clamp, smooth, vnoise } from './track.js';
 import { makeRoots, dirtJump, lakeAndVolcano } from './singletrack.js';
 import { deckY } from './freeride.js';
+import { makePalms } from './palms.js';
+import { buildGully } from './gully.js';
 
 export const lib = {}, tex = {};
 const UNFLIPPED = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
@@ -83,6 +85,7 @@ export async function loadLibrary(onProgress) {
     for (const c of [...g.scene.children]) lib[c.name] = c;
     onProgress?.(0.4 + ++done * 0.1);
   }));
+  makePalms(surf('bark', { color: 0xf2ddb8 }), Object.assign(foliage(tex.frond, '.012'), { color: new THREE.Color(1.9, 1.65, 0.6) })).forEach((m, i) => { lib['palm' + i] = m; });
   makeRoots(surf('bark', { color: 0xc9b49a, normalScale: new THREE.Vector2(1.5, 1.5) })).forEach((m, i) => { lib['root' + i] = m; });
 }
 const prims = (o) => { const a = []; o.traverse((m) => m.isMesh && a.push(m)); return a; };
@@ -336,7 +339,7 @@ export function buildWorld(track, renderer) {
   const at = (d, lat) => { const p = track.place({}, d, lat); return [p.x, p.dd, track.terrain(p.x, p.dd), p]; };
 
   // on a cliff nothing grows out of the rock faces, and nothing but the biggest rocks stands on the trail itself
-  const craggy = track.cfg.shape === 'cliff' || !!track.cfg.line, off = track.half - 3.2, bare = (x, dd, l) => track.single && (Math.abs(track.lat(x, dd)) < track.half + l || (craggy && Math.abs(track.terrain(x + 0.6, dd) - track.terrain(x - 0.6, dd)) > 1.3));
+  const craggy = track.cfg.shape === 'cliff' || !!track.cfg.line, off = track.half - 3.2, bare = (x, dd, l) => (track.inWarp(dd, 2) && Math.abs(track.lat(x, dd)) < 5.4 + l) || track.single && (Math.abs(track.lat(x, dd)) < track.half + l || (craggy && Math.abs(track.terrain(x + 0.6, dd) - track.terrain(x - 0.6, dd)) > 1.3));
   const mossy = (c) => { if (th.moss) { const k = R() * 0.7; c.setRGB(c.r * lerp(1, 0.62, k), c.g * lerp(1, 1.3, k), c.b * lerp(1, 0.42, k)); } return c; };
   const pads = [], wallMat = {}, RK = th.trees || th.chunky ? 'chunk' : 'rock', rails = new Scatter(group);
   for (const o of track.items) {
@@ -358,7 +361,7 @@ export function buildWorld(track, renderer) {
   track.items = track.items.filter((o) => !o.gone); for (const [k, b] of track.buckets) track.buckets.set(k, b.filter((o) => !o.gone));
   const root = (d, l, s, ry) => { const [x, dd, y, p] = at(d, l), e = 0.9 * s, [, , ya] = at(d, l - e), [, , yb] = at(d, l + e), z = (track.terrain(p.x, dd + 0.4) - track.terrain(p.x, dd - 0.4)) / 0.8; sc.add('root' + ((R() * 4) | 0), d, mk(x, y, dd, s, s * lerp(0.8, 1.25, R()), s, Math.atan(z), -p.th + ry, Math.atan2(yb - ya, 2 * e)), mossy(shade(0.75, 1.2, 0.2)), 90); };
   for (const g of track.gardens) if (g.roots) for (let d = g.d0; d < g.d1; d += lerp(0.35, 0.85, R())) root(d, (R() - 0.5) * 1.1, lerp(0.85, 1.35, R()), (R() - 0.5) * 1.1);
-  if (th.roots) for (let d = 22; d < track.L - 8; d += lerp(0.5, 1.5, R()) / th.roots) if (!track.ramps.some((r) => d > r.d - 1 && d < r.d + r.len + 1)) root(d, (R() - 0.5) * 3.4, lerp(0.7, 1.3, R()), (R() - 0.5) * 2);
+  if (th.roots) for (let d = 22; d < track.L - 8; d += lerp(0.5, 1.5, R()) / th.roots) if (!track.inWarp(d, 2) && !track.ramps.some((r) => d > r.d - 1 && d < r.d + r.len + 1)) root(d, (R() - 0.5) * 3.4, lerp(0.7, 1.3, R()), (R() - 0.5) * 2);
   for (const g of track.gardens) if (!g.roots) for (let i = 0; i < 130; i++) { // embedded stones
     const d = lerp(g.d0, g.d1, R()), [x, dd, y] = at(d, (R() - 0.5) * 7 * (track.single ? 0.45 : 1)), s = lerp(0.08, track.single ? 0.2 : 0.3, R() * R());
     sc.add(RK + ((R() * 3) | 0), d, mk(x, y - s * 0.3, dd, s * 1.3, s * 0.8, s, 0, R() * 6, 0), stone(0.8, 1.2), 90);
@@ -372,8 +375,18 @@ export function buildWorld(track, renderer) {
     if (o.road) { const mid = (o.lip + o.land) / 2, pts = [], idx = [], uv = [], hw = 2.6; let k = 0; for (let l = -90; l <= 90; l += 2) { for (const e of [-hw, hw]) { const x = track.cx(mid) + l, y = track.terrain(x, mid) + 0.09; pts.push(x, y, -(mid + e)); uv.push(l / 6, (e + hw) / 6); } if (k++) { const b = k * 2 - 2; idx.push(b - 2, b, b - 1, b, b + 1, b - 1); } }
       const g = new THREE.BufferGeometry(); g.userData.own = true; g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, surf('dirt', { color: 0x8a8d92, side: THREE.DoubleSide })); m.receiveShadow = true; group.add(m); }
   }
+  for (const w of track.warps || []) { // the gully: dirt walls, then trees and palms along the lips, tipped in over the trail
+    buildGully(track, w, group, surf('dirt', { color: new THREE.Color(th.dirt).multiplyScalar(1.05), vertexColors: true, side: THREE.DoubleSide }), surf('grass', { color: new THREE.Color(th.litter), side: THREE.DoubleSide }));
+    for (let d = w.d0 + 3; d < w.d1 - 3; d += lerp(0.45, 0.85, R())) for (const sd of [-1, 1]) { const s = lerp(0.6, 1.25, R()); sc.add('fern', d, mk(track.cx(d) + sd * lerp(3.0, 3.6, R()), track.cy(d) + lerp(2.7, 3.0, R()), d, s, s, s, 0, R() * 6.3, sd * lerp(0.2, 0.9, R())), shade(0.7, 1.3, 0.2), 90); } // ragged growth along both lips
+    for (let d = w.d0 + 4, n = 0; d < w.d1 - 3; d += lerp(1.6, 2.6, R()), n++) for (const sd of [-1, 1]) {
+      const palm = n % 3 === 0, x = track.cx(d) + sd * lerp(3.5, 4.3, R()), y = track.cy(d) + 2.7, s = palm ? lerp(0.7, 0.95, R()) : lerp(0.75, 1.1, R());
+      sc.add(palm ? 'palm' + (n % 2) : n % 3 === 1 ? 'treefern' + (R() * 2 | 0) : 'gum' + (R() * 3 | 0), d, mk(x, y, d, s, s, s, (R() - 0.5) * 0.15, sd < 0 ? (R() - 0.5) * 0.5 : Math.PI + (R() - 0.5) * 0.5, sd * lerp(0.18, 0.4, R())), shade(0.75, 1.15, 0.2), 230);
+      const fx = track.cx(d) + sd * 3.1; sc.add('fern', d, mk(fx, track.cy(d) + 2.75, d, 1.3, 1.3, 1.3, 0, R() * 6.3, sd * 0.7), shade(0.8, 1.2, 0.2), 90);
+      const [ra, rh] = [[2.55, 0.55], [2.84, 1.15], [3.02, 1.75]][(R() * 3) | 0]; sc.add(RK + ((R() * 3) | 0), d, mk(track.cx(d) + sd * ra, track.cy(d) + rh, d + R() * 2, 0.22, 0.2, 0.22, R(), R() * 6.3, R()), stone(0.7, 1.1), 90);
+    }
+  }
   const L = track.L, side = () => (R() < 0.5 ? -1 : 1);
-  const spread = (n, name, a0, a1, pow, s0, s1, tint, far, sink = 0) => { for (let i = 0; i < n; i++) { const d = -25 + R() * (L + 90), a = lerp(a0, a1, Math.pow(R(), pow)), [x, dd, y] = at(d, side() * Math.max(0, a + off)), s = lerp(s0, s1, R()); if (s1 > 0.6 && track.skulls.some((k) => d > k[0] - 30 && d < k[0] + 6 && a > 2.5)) continue; if (s1 > 0.1 && bare(x, dd, s1 > 1.8 ? s * 0.9 + 0.2 : 0.25)) continue; sc.add(typeof name === 'string' ? name : name(), d, mk(x, y - sink * s, dd, s, s, s, (R() - 0.5) * 0.2, R() * 6.3, (R() - 0.5) * 0.2), tint(), far); } };
+  const spread = (n, name, a0, a1, pow, s0, s1, tint, far, sink = 0) => { for (let i = 0; i < n; i++) { const d = -25 + R() * (L + 90), a = lerp(a0, a1, Math.pow(R(), pow)), [x, dd, y] = at(d, side() * Math.max(0, a + off)), s = lerp(s0, s1, R()); if (s1 > 0.6 && track.skulls.some((k) => d > k[0] - 30 && d < k[0] + 6 && a > 2.5)) continue; if (name === 'shrub' && track.items.some((o) => o.kind === 'palm' && Math.abs(o.dd - dd) < 7 && Math.abs(o.x - x) < 6)) continue; if (s1 > 0.1 && bare(x, dd, s1 > 1.8 ? s * 0.9 + 0.2 : 0.25)) continue; sc.add(typeof name === 'string' ? name : name(), d, mk(x, y - sink * s, dd, s, s, s, (R() - 0.5) * 0.2, R() * 6.3, (R() - 0.5) * 0.2), tint(), far); } };
   const clump = (d, l) => vnoise(d * 0.06, l * 0.12 + 7);
   for (let i = 0; i < L * 2.6 * th.ferns; i++) { // ferns grow in drifts
     const d = -25 + R() * (L + 90), l = side() * lerp(4.1 + off, 18, Math.pow(R(), 1.4)); if (clump(d, l) < 0.47) continue;
@@ -437,7 +450,7 @@ export function buildWorld(track, renderer) {
     const [x, dd] = at(d, lat), p = at(d - 24, 0), m = lib.skull0.clone();
     m.position.set(x, track.terrain(track.cx(dd), dd) - size * 0.12, -dd); m.rotation.y = Math.atan2(x - p[0], p[1] - dd); m.scale.setScalar(size); m.traverse((q) => { q.castShadow = q.receiveShadow = true; }); group.add(m);
   }
-  const dry = (d) => { for (let k = 0; k < 90; k++) for (const q of [d - k, d + k]) if (!track.airs.some((o) => q > o.lip - 9 && q < o.end + 2)) return q; return d; }; // no gate in the middle of a jump
+  const dry = (d) => { for (let k = 0; k < 90; k++) for (const q of [d - k, d + k]) if (!track.inWarp(q, 6) && !track.airs.some((o) => q > o.lip - 9 && q < o.end + 2)) return q; return d; }; // no gate in the middle of a jump
   const lake = th.lake && lakeAndVolcano(track, group, th);
   arch(track, track.single ? 18.5 : 9, 'SHRED MASTERS', '#1d1f22', group, mats);
   arch(track, L, 'FINISH', '#a5201c', group, mats);
@@ -456,6 +469,7 @@ export function buildWorld(track, renderer) {
   }
   let prev = -1;
   for (const [d, s] of spots) {
+    if (track.inWarp(d, 6)) continue;
     const [x, dd, y] = at(d + R(), (track.cfg.shape === 'cliff' && d < L - 30 ? -1 : s) * (lerp(5.1, 6.6, R()) + off * 0.9)); let who = (R() * 8) | 0; if (who === prev) who = (who + 3) % 8; prev = who;
     if (track.cfg.line && Math.abs(y - track.cy(dd)) > 2.2) continue; // nobody stands on a cliff face
     const f = new THREE.Mesh(cards[who * 6], tints[(R() * 3) | 0]); f.castShadow = true; f.receiveShadow = false; f.position.set(x, y, -dd); f.scale.setScalar(lerp(0.94, 1.05, R()));

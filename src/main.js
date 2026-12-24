@@ -12,7 +12,7 @@ import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { Painter } from './post.js';
-import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices, setVoiceLevel } from './audio.js';
+import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices, setVoiceLevel, tone } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), powerPreference: 'high-performance' });
@@ -189,7 +189,7 @@ const rank = (r) => 1 + S.riders.filter((o) => o !== r && (o.finished ? !r.finis
 
 function shout(r, e, amt) { // what each rider's voice does
   const me = r === player;
-  const mood = e === 'crash' ? 'hurt' : e === 'slam' || e === 'log' || e === 'rock' ? 'oof' : e === 'bump' ? (Math.random() < 0.6 ? 'oof' : '') : e === 'hop' ? (Math.random() < (me ? 0.55 : 0.8) ? 'effort' : '')
+  const mood = e === 'crash' ? 'hurt' : e === 'slam' || e === 'log' || e === 'rock' ? 'oof' : e === 'bump' ? (Math.random() < 0.6 ? 'oof' : '') : e === 'warp' ? 'joy' : e === 'hop' ? (Math.random() < (me ? 0.55 : 0.8) ? 'effort' : '')
     : e === 'land' ? (amt > 7.5 ? 'oof' : amt > 5 && Math.random() < 0.4 ? 'effort' : '') : '';
   if (!mood) return; // spaced out in race time, so nobody turns into a parrot
   const said = r.said ||= {}, gap = { effort: 4, oof: 5, hurt: 0 }[mood] * (me ? 1 : 1.6);
@@ -212,6 +212,7 @@ function events(r) {
     if (e === 'trick') { trick(r, amt); continue; } if (e === 'bail') { if (r === player) { note(amt, 'bad'); noteT = 1.8; } continue; }
     if (r !== player) { if (e === 'crash' && Math.abs(r.d - player.d) < 45) { note(`${r.name} is down!`); sfx.crash(); } continue; }
     if (e === 'land') { if (r.bestAirNow > 0.75) note(`${r.bestAirNow.toFixed(1)}s air`, 'good'); sfx.land(amt); } else sfx[e]?.(amt);
+    if (e === 'warp') { note('Hyperspeed!', 'good'); tone(110, 1.6, 0.22, 'sawtooth', 1200); tone(220, 1.8, 0.12, 'sine', 1760, 0.1); }
     if (e === 'log') note('Hop the logs — Space', 'bad');
     if (e === 'slam') note('Hard landing', 'bad');
     if (e === 'crash') note(track.hole(r.d) ? 'Too slow for the gap!' : 'Wipeout!', 'bad');
@@ -309,7 +310,7 @@ function view(dt) {
     const ease = (n) => 1 - Math.exp(-dt * n), fresh = !cam.eye || Math.hypot(cam.eye.x - r.x, cam.eye.z + r.d) > 14 || Math.abs(cam.eye.y - r.y) > 16; cam.eye ||= new THREE.Vector3(); cam.aim ||= new THREE.Vector3(); cam.turn = fresh ? r.yaw : cam.turn + (track.yaw(r.d + 2) - cam.turn) * ease(5);
     const back = r.air ? 4 : 3.5, d = r.d - Math.cos(cam.turn) * back, x = r.x - Math.sin(cam.turn) * back, y = Math.max(r.y + (r.air ? 1.8 : 1.7), track.terrain(x, d) + 0.7);
     cam.eye.x = x; cam.eye.z = -d; cam.eye.y = fresh ? y : cam.eye.y + (y - cam.eye.y) * ease(r.air ? 9 : 12); const ay = r.y + 1.05; cam.aim.set(r.x + Math.sin(cam.turn) * 2, ay, -r.d - Math.cos(cam.turn) * 2);
-    camera.position.copy(cam.eye); camera.position.y += j(39, 5) * sh * 0.05; camera.lookAt(cam.aim); cam.fov += (lerp(64, 76, clamp(r.v / 19, 0, 1)) - cam.fov) * Math.min(1, dt * 3); camera.fov = camera.aspect < 0.8 ? cam.fov + 8 : cam.fov; camera.updateProjectionMatrix(); return;
+    camera.position.copy(cam.eye); camera.position.y += j(39, 5) * sh * 0.05; camera.lookAt(cam.aim); cam.fov += (lerp(64, 76, clamp(r.v / 19, 0, 1)) + (track.inWarp(r.d) ? 14 : 0) - cam.fov) * Math.min(1, dt * 3); camera.fov = camera.aspect < 0.8 ? cam.fov + 8 : cam.fov; camera.updateProjectionMatrix(); return;
   }
   you.place(r.x, r.y, -r.d, -r.yaw, nose - cam.dive, -r.lean * 0.8 + ped + crashRoll, tr && { flip, whip: tr.whip * 0.42 }); shade(you); you.update(dt, you.sense.read(r, dt, 'pov'));
   const local = new THREE.Vector3(j(31, 2) * (rough + sh * 0.03) - r.lean * 0.18, 1.5 - crashDrop, 0.2).applyEuler(e.set(cam.pitch * 0.8 - cam.dive, 0, 0));
@@ -318,7 +319,7 @@ function view(dt) {
   camera.position.set(r.x + local.x, cam.y + local.y + j(39, 5) * (rough * 1.6 + sh * 0.06), -r.d + local.z);
   const look = track.yaw(r.d + r.v * 0.7) - r.yaw; // eyes lead into the bend
   camera.rotation.set(flip + cam.pitch * 0.85 - 0.2 - cam.dive + j(43, 3) * (rough * 0.7 + sh * 0.035), -r.yaw - clamp(look, -0.5, 0.5) * 0.35, cam.roll + crashRoll * 0.8 + j(29, 7) * sh * 0.03, 'YXZ');
-  cam.fov += (lerp(82, 100, clamp(r.v / 19, 0, 1)) - cam.fov) * Math.min(1, dt * 3);
+  cam.fov += (lerp(82, 100, clamp(r.v / 19, 0, 1)) + (track.inWarp(r.d) ? 14 : 0) - cam.fov) * Math.min(1, dt * 3);
   camera.fov = camera.aspect < 0.8 ? cam.fov + 8 : cam.fov; camera.updateProjectionMatrix();
 }
 function shade(v) { // lay the soft shadow on the trail under the tyres

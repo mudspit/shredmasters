@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: forest gully and coconut palms (`feature/baloc-tunnel`)
+
+- Baloc Trail gains a forest gully (curved dirt walls, open sky, trees leaning in) before the last climb, a hyperspeed stretch boosting riders to about 86 km/h, with new medal times.
+- Coconut palms in groves along the start, two mid sections and the run to the finish.
+
 ## Unreleased: Baloc Trail and voice volume (`feature/baloc-trail`)
 
 - New single track, Baloc Trail: lush green hills, sharp S-bends, three climbs and a 20 m jump at the finish. Open from the start.
