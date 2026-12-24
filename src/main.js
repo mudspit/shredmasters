@@ -10,7 +10,7 @@ import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { Painter } from './post.js';
-import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor } from './audio.js';
+import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), powerPreference: 'high-performance' });
@@ -43,6 +43,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') S.mode === 'shop' ? leaveShop() : togglePause();
   if (e.code === 'KeyR' && S.mode === 'race' && player.crash <= 0) respawn(track, player);
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyV') setTalk(!voicesOn);
   if (e.code === 'KeyG') setStyle(nextLook());
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -110,6 +111,7 @@ function togglePause() {
 }
 const asked = new URLSearchParams(location.search).get('crowd'); let crowd = 'on'; try { crowd = localStorage.getItem('shred-crowd') || 'on'; } catch {} if (asked === 'on' || asked === 'off') crowd = asked;
 function setCrowd(v) { crowd = v; if (world) world.showFans = v === 'on'; for (const b of document.querySelectorAll('[data-act=crowd]')) b.textContent = v === 'on' ? 'Crowd on' : 'Crowd off'; try { localStorage.setItem('shred-crowd', v); } catch {} }
+function setTalk(on) { setVoices(on); for (const b of document.querySelectorAll('[data-act=voice]')) { b.textContent = on ? 'Voices on' : 'Voices off'; b.setAttribute('aria-pressed', on); } try { localStorage.setItem('shred-voices', on ? 'on' : 'off'); } catch {} }
 const LOOKS = { bold: 'Bold', real: 'Realistic', painted: 'Painted' };
 const nextLook = () => { const k = Object.keys(LOOKS); return k[(k.indexOf(painter.style) + 1) % k.length]; };
 function setStyle(v) {
@@ -132,6 +134,7 @@ document.addEventListener('click', (e) => {
   if (part || coat) { startAudio(); const had = career.s.gold; (part ? career.upgrade(part) : career.usePaint(coat)) ? career.s.gold < had && sfx.buy() : sfx.no(); shop(); $(part ? `[data-part=${part}]` : `[data-paint=${coat}]`).focus(); }
   if (a === 'menu') { grid(); setMode('menu'); }
   if (a === 'mute') toggleMute();
+  if (a === 'voice') setTalk(!voicesOn);
   if (a === 'crowd') setCrowd(crowd === 'on' ? 'off' : 'on');
   if (a === 'style') setStyle(nextLook());
   if (a === 'pause') togglePause();
@@ -366,7 +369,7 @@ function frame(now) {
   initRiderAssets(renderer);
   await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadRiderModel(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
-  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd);
+  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd); let talk = 'on'; try { talk = localStorage.getItem('shred-voices') || 'on'; } catch {} setTalk(talk !== 'off');
   loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);
   // test hook, development builds only
   if (import.meta.env.DEV) window.game = { S, get you() { return you; }, THREE, RiderAndBike, loadGLBAssets, get player() { return player; }, get track() { return track; }, renderer, painter, camera, scene, career, grid, openShop, start, advance, draw, keys,

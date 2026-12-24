@@ -79,10 +79,12 @@ async function loadVoices() {
   } catch (e) { console.warn('No rider voices', e.message); }
 }
 const breathe = (v) => lungs?.g.gain.setTargetAtTime(v, ctx.currentTime, v ? 0.5 : 0.15);
+export let voicesOn = true;
+export function setVoices(on) { voicesOn = on; if (!on) { breathe(0); for (const q of Object.values(quiet)) if (ctx.currentTime < q.until) q.stop(); } }
 const URGENT = { effort: 0, oof: 1, joy: 2, hurt: 3 };
 // who: 'you' or a rival's name. mood: effort, oof, hurt or joy. far: metres away. side: -1 left to 1 right.
 export function voice(who, mood, { vol = 1, far = 0, side = 0 } = {}) {
-  const set = CAST[who]?.[mood]; if (!voices || !set || far > 40) return false;
+  const set = CAST[who]?.[mood]; if (!voicesOn || !voices || !set || far > 40) return false;
   const t = ctx.currentTime, q = quiet[who]; if (q && t < q.until && URGENT[mood] <= q.rank) return false; // one mouth each: only something worse cuts in
   q?.stop?.(); let i = (Math.random() * set.length) | 0; if (set.length > 1 && last[who + mood] === i) i = (i + 1) % set.length; last[who + mood] = i;
   const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), [at, len] = set[i], rate = 0.96 + Math.random() * 0.08;
@@ -92,7 +94,7 @@ export function voice(who, mood, { vol = 1, far = 0, side = 0 } = {}) {
   return true;
 }
 export function lungsFor(r, dt) { // breathing builds with sprinting and an empty tank, and settles when coasting
-  if (!lungs) return;
+  if (!lungs || !voicesOn) return;
   const want = r.crash > 0 ? 0 : r.input.sprint && r.input.pedal ? 1 - r.stamina / 130 : r.stamina < 45 ? 0.7 : 0; // hard puffs only when really working
   effort += (want - effort) * Math.min(1, dt * (want > effort ? 1.1 : 0.5));
   const talking = quiet.you && ctx.currentTime < quiet.you.until; breathe(talking ? 0 : clamp(effort - 0.35, 0, 1) * 0.4); lungs.s.playbackRate.setTargetAtTime(0.98 + effort * 0.2, ctx.currentTime, 0.4);

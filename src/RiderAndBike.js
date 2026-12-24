@@ -35,14 +35,27 @@ export async function loadGLBAssets(files = GLB_ASSETS) {
 // ------------------------------------------------------------------ the sculpted rider
 // public/models/rider.glb, built by blender/rider: one smooth skin over the rider pivots, modelled in the coasting pose.
 // If it cannot be loaded the code-built rider below is used instead.
-let sculpt = null;
-export async function loadRiderModel(url = 'models/rider.glb') {
+let sculpt = null, cockpit = null;
+async function loadSkinned(url) {
   try {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), parts = [];
     (await new GLTFLoader().loadAsync(url)).scene.traverse((m) => { if (m.isSkinnedMesh) parts.push(m); });
     for (const m of parts) for (const t of [m.material.map, m.material.normalMap, m.material.roughnessMap]) if (t) t.anisotropy = 8;
-    if (parts.length) sculpt = { parts, joints: parts[0].skeleton.bones.map((b) => b.name), inverses: parts[0].skeleton.boneInverses };
-  } catch (e) { console.warn(`${url} not used, keeping the built-in rider`, e.message); }
+    return parts.length ? { parts, joints: parts[0].skeleton.bones.map((b) => b.name), inverses: parts[0].skeleton.boneInverses } : null;
+  } catch (e) { console.warn(`${url} not used, keeping the built-in version`, e.message); return null; }
+}
+export async function loadRiderModel() { [sculpt, cockpit] = await Promise.all([loadSkinned('models/rider.glb'), loadSkinned('models/cockpit.glb')]); }
+// The arms and cockpit you see in first person (blender/cockpit). Low alpha in the colour map marks what takes the jersey or frame colour.
+function cockpitMaterial(src, tint) {
+  const m = src.clone(), gear = m.name === 'gear'; m.envMap = room; m.envMapIntensity = gear ? 0.95 : 0.6; m.normalScale.set(1.1, 1.1); m.transparent = false;
+  const u = { uTint: { value: new THREE.Color(tint) }, uGain: { value: gear ? 1 : 1.4 } }; m.userData.tint = u.uTint.value;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uGain;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.), uTint * uGain, clamp((1. - diffuseColor.a) / .75, 0., 1.)); diffuseColor.a = 1.;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.;');
+  };
+  m.customProgramCacheKey = () => 'cockpit'; return m;
 }
 // One texture set serves every rider: the blue channel of the roughness map marks what takes the rider's own colour.
 function kitMaterial(src, jersey, helmet) {
@@ -305,17 +318,18 @@ class Rig {
     for (const s of ['handL', 'handR']) if (b[s]) b[s].rotation.x = -TILT;
     const list = names.map((n) => b[n]), skeleton = this.skeleton = new THREE.Skeleton(list, list.map(() => new THREE.Matrix4()));
     for (const kind of kinds) {
-      if (kind === 'rider' && sculpt) {
-        const hold = this.meshes.rider = new THREE.Group(), sk = this.riderSkeleton = new THREE.Skeleton(sculpt.joints.map((n) => b[n]), sculpt.inverses); this.group.add(hold);
-        for (const part of sculpt.parts) {
-          const m = new THREE.SkinnedMesh(part.geometry, part.material.name === 'kit' ? (own.kit ||= kitMaterial(part.material, own.jersey.color, own.helmet.color)) : lensMat);
-          m.bind(sk, new THREE.Matrix4()); m.boundingSphere = BALL; m.receiveShadow = true; hold.add(m);
+      const skin = kind === 'rider' ? sculpt : kind === 'pov' ? cockpit : null, pov = kind === 'pov';
+      if (skin) {
+        const hold = this.meshes[kind] = new THREE.Group(), sk = this.skinned = new THREE.Skeleton(skin.joints.map((n) => b[n]), skin.inverses); this.group.add(hold);
+        for (const part of skin.parts) {
+          const m = new THREE.SkinnedMesh(part.geometry, pov ? (own[part.material.name] ||= cockpitMaterial(part.material, (part.material.name === 'gear' ? own.frame : own.jersey).color)) : part.material.name === 'kit' ? (own.kit ||= kitMaterial(part.material, own.jersey.color, own.helmet.color)) : lensMat);
+          m.bind(sk, new THREE.Matrix4()); m.boundingSphere = BALL; m.receiveShadow = true; m.frustumCulled = !pov; hold.add(m);
         }
-        continue;
+        if (!pov) continue;
       }
-      const model = glb[kind], own3d = new Set(model ? BONES[kind].filter((n) => model.getObjectByName(n)) : []), id = [kind, names.length, ...own3d].join(); baked[id] ||= (() => { const k = new Kit(names, own3d); BUILD[kind](k); return k.finish(); })();
-      const hold = this.meshes[kind] = new THREE.Group(); this.group.add(hold);
-      for (const n of own3d) { const o = model.getObjectByName(n).clone(); o.position.set(0, 0, 0); for (const c of [...o.children]) if (c.name in b) o.remove(c);
+      const model = glb[kind], own3d = new Set(skin ? BONES.pov.filter((n) => n !== 'wheelF') : model ? BONES[kind].filter((n) => model.getObjectByName(n)) : []), id = [kind, names.length, ...own3d].join(); baked[id] ||= (() => { const k = new Kit(names, own3d); BUILD[kind](k); return k.finish(); })();
+      const hold = this.meshes[kind] ||= new THREE.Group(); this.group.add(hold);
+      if (!skin) for (const n of own3d) { const o = model.getObjectByName(n).clone(); o.position.set(0, 0, 0); for (const c of [...o.children]) if (c.name in b) o.remove(c);
         o.traverse((m) => { if (m.isMesh) { m.frustumCulled = false; m.material = own[m.material.name] || m.material; m.material.envMap = room; } }); b[n].add(o); }
       for (const { mat, g } of baked[id]) {
         const base = own[mat] || mats[mat], m = new THREE.SkinnedMesh(g, sharp ? (own.sharp[mat] ||= keepSharp(base.clone())) : base);
@@ -334,7 +348,7 @@ class Rig {
   }
   // point in a hand's space, measured in the frame's space
   fromHand(name, p) { const h = this.b[name], s = this.b.steer; h.updateMatrix(); s.updateMatrix(); return p.clone().applyMatrix4(h.matrix).applyMatrix4(s.matrix); }
-  dispose() { this.skeleton.dispose(); this.riderSkeleton?.dispose(); }
+  dispose() { this.skeleton.dispose(); this.skinned?.dispose(); }
 }
 const tmp = V(), mx = new THREE.Matrix4(), zz = V(), xx = V();
 function aim(bone, a, b, back) { // Y along a to b, Z as close to `back` as possible
@@ -358,6 +372,7 @@ export class RiderAndBike {
   get pov() { if (!this._pov) { this._pov = new Rig(['pov'], this.mat, true); this._pov.group.position.set(0, 0.055, -0.03); this.tilt.add(this._pov.group); } return this._pov; }
   paint(color, metalness = SPEC.frame[1]) { // workshop frame colours; no colour means stock charcoal
     for (const m of [this.mat.frame, this.mat.sharp.frame]) if (m) { m.color.set(color ?? CHARCOAL); m.metalness = metalness; }
+    this.mat.gear?.userData.tint.set(color ?? CHARCOAL);
   }
   place(x, y, z, yaw, pitch, roll) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; this.tilt.rotation.set(pitch, 0, roll); }
   ground(gap, pitch, roll) { // blob shadow: height of the tyres above the trail, and the slope of the trail there
@@ -411,7 +426,7 @@ export class RiderAndBike {
     }
   }
   triangles() { const n = (r) => r ? Object.fromEntries(Object.entries(r.meshes).map(([k, g]) => { let t = 0; g.traverse((m) => { if (m.isMesh) t += (m.geometry.index || m.geometry.attributes.position).count / 3; }); return [k, t]; })) : {}; return { ...n(this._third), ...n(this._pov) }; }
-  dispose() { this._third?.dispose(); this._pov?.dispose(); this.blob.geometry.dispose(); this.blob.material.dispose(); for (const m of [this.mat.frame, this.mat.jersey, this.mat.helmet, this.mat.kit, ...Object.values(this.mat.sharp)]) m?.dispose(); }
+  dispose() { this._third?.dispose(); this._pov?.dispose(); this.blob.geometry.dispose(); this.blob.material.dispose(); for (const m of [this.mat.frame, this.mat.jersey, this.mat.helmet, this.mat.kit, this.mat.arms, this.mat.gear, ...Object.values(this.mat.sharp)]) m?.dispose(); }
 }
 
 // ------------------------------------------------------------------ reading the simulation
