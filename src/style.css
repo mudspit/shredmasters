@@ -118,11 +118,15 @@ tr.me { background: var(--lime); color: var(--ink); font-weight: 700; } tr.me i 
   #touch [data-touch=left] { left: 18px; } #touch [data-touch=right] { left: 104px; } #touch [data-touch=pedal] { right: 18px; } #touch [data-touch=brake] { right: 104px; }
   #touch .stunt { display: none; } [data-tricks=on] #touch .stunt { display: block; width: 62px; height: 62px; font-size: 14px; line-height: 1; bottom: 116px; }
   #touch [data-touch=flip] { left: 12px; } #touch [data-touch=whip] { left: 82px; } #touch .stunt[data-touch=hands] { left: 12px; bottom: 186px; } #touch .stunt[data-touch=super] { left: 82px; bottom: 186px; }
+  [data-tricks=on] #hud #bars { bottom: 262px; }
   #touch [data-touch=hop] { right: 18px; bottom: 112px; } #touch [data-touch=sprint] { right: 104px; bottom: 112px; }
   #bars { bottom: 118px; left: 20px; width: 150px; } #speedbox { top: 84px; bottom: auto; right: 20px; } #kmh { font-size: 54px; } .keys { display: none; }
 }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) { #touch .stunt[data-touch=hands] { left: 152px; bottom: 116px; } #touch .stunt[data-touch=super] { left: 222px; bottom: 116px; } [data-tricks=on] #hud #bars { bottom: 192px; } }
 @media (max-width: 980px) { #trails { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { #trails, .cols, #trails section:nth-child(n+5) { grid-template-columns: 1fr; } .trail { min-height: 104px; } #clock { left: 16px; } #pos { font-size: 46px; } #time { font-size: 38px; } #goal { font-size: 18px; } #corner { right: 14px; gap: 12px; } #line, #dots { top: 172px; width: 70vw; } #line { top: 171px; } #note { font-size: 20px; } .card, .bench { padding: 20px; } [data-mode=shop] #shop { padding-top: 40vh; } .bench { min-height: 0; } }
 @media (max-height: 760px) { .bench { justify-content: flex-start; padding-block: 16px; } .bench h2 { font-size: 36px; } #parts li { padding: 6px 0; } h1 svg { width: clamp(200px, 22vw, 290px); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (min-width: 1700px) and (min-height: 900px) { #menu, #shop, #pause, #done, #hud { zoom: 1.3; } .trail { min-height: 12.5vh; } #menu { padding-block: 16px; } }
+
+#note.long { font-size: clamp(17px, 2.4vw, 34px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.15; }

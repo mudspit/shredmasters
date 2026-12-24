@@ -182,7 +182,7 @@ const fmt = (t) => { const c = Math.floor(t * 100 + 1e-6); return `${Math.floor(
 const gapTxt = (g) => `${g > 0 ? '+' : '−'}${Math.abs(g).toFixed(2)}`;
 const ord = (n) => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
 let noteT = 0;
-function note(txt, cls = '') { const n = $('#note'); n.textContent = txt; n.className = cls; void n.offsetWidth; if (txt) n.classList.add('show'); noteT = 1.5; }
+function note(txt, cls = '') { const n = $('#note'); n.textContent = txt; n.className = cls + (txt.length > 24 ? ' long' : ''); void n.offsetWidth; if (txt) n.classList.add('show'); noteT = 1.5; }
 const rank = (r) => 1 + S.riders.filter((o) => o !== r && (o.finished ? !r.finished || o.finished < r.finished : !r.finished && o.d > r.d)).length;
 
 function shout(r, e, amt) { // what each rider's voice does
@@ -368,7 +368,7 @@ function advance(dt) {
   S.clock += dt;
   if (S.mode === 'count') {
     S.count -= dt; const c = Math.ceil(S.count); if (c < S.beep && c <= 3) { S.beep = c; $('#count').textContent = c > 0 ? c : 'Ride!'; $('#count').classList.remove('pop'); void $('#count').offsetWidth; $('#count').classList.add('pop'); sfx.beep(c <= 0); if (c <= 0) S.goT = 0.8; }
-    if (S.count <= 0) { setMode('race'); if (track.cfg.line) { note(matchMedia('(pointer: coarse)').matches ? 'Hold a trick button in the air, let go to land' : 'In the air: S or F flip, Q E whip, X C style'); noteT = 5; } }
+    if (S.count <= 0) { setMode('race'); if (track.cfg.line) { note(matchMedia('(pointer: coarse)').matches ? 'Hold a trick in the air' : 'In the air: S or F flip, Q E whip, X C style'); noteT = 5; } }
   }
   if (S.goT > 0 && (S.goT -= dt) <= 0) $('#count').textContent = '';
   if (S.mode === 'race' || S.mode === 'done') {
