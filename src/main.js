@@ -11,6 +11,8 @@ import { makeRider, stepRider, collideRiders, think, respawn } from './sim.js';
 import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
+import { STOCK, version, checkRider } from './boardRules.js';
+import { rider, sendRun, fetchTop, fillCountries, drawTable, countRide } from './board.js';
 import { Painter } from './post.js';
 import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices, setVoiceLevel, tone } from './audio.js';
 
@@ -28,7 +30,7 @@ const RIVALS = [ // name, jersey and helmet, pace, grip
 ];
 const S = { mode: 'load', course: 'downhill', time: 0, clock: 0, count: 0, riders: [], views: [], splits: [], autopilot: false, scale: 1, taken: [], got: 0, streak: 0 };
 let store = null; try { store = localStorage; } catch {}
-const career = new Career(store); try { S.solo = store?.getItem('shred-solo') === '1'; } catch {}
+const career = new Career(store); try { const k = store?.getItem('shred-solo'); S.solo = k === '1' || k === '2'; S.ranked = k === '2'; } catch {}
 let track, world, player, you, R = rng(1); // you: the player's own bike
 const cam = { y: 0, vy: 0, roll: 0, pitch: 0, bob: 0, fov: 80 };
 
@@ -37,6 +39,7 @@ const keys = new Set(), touch = { left: 0, right: 0, pedal: 0, brake: 0, hop: 0,
 let hopQueued = 0;
 const GAMEKEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 addEventListener('keydown', (e) => {
+  if (e.target.matches?.('input:not([type=range]), select')) return; // typing a name must not mute or pause the game
   if (GAMEKEYS.includes(e.code) && (S.mode === 'race' || S.mode === 'count')) e.preventDefault();
   if (e.repeat) return;
   if (S.mode === 'splash' && !e.ctrlKey && !e.altKey && !e.metaKey && !['Tab', 'ShiftLeft', 'ShiftRight', 'KeyM', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(e.code) && !/^F\d/.test(e.code)) { e.preventDefault(); enter(); return; }
@@ -78,10 +81,11 @@ function loadCourse(id) {
   camera.far = track.cfg.theme.far || 1000; scene.fog = new THREE.FogExp2(track.cfg.theme.fog, track.cfg.theme.fogD);
   document.body.dataset.tricks = track.cfg.line ? 'on' : ''; grid();
 }
+const bike = () => (S.ranked ? STOCK : career.stats); // ranked runs all use the same bike
 function grid() {
   for (const v of S.views) { scene.remove(v.root); v.dispose(); }
   R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.alone = !!(S.solo || track.cfg.solo); S.lastRank = S.alone ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false; S.style = S.tricks = 0; S.best = null; banter.reset();
-  player = makeRider(track, 2.2, 0, { home: 0, miss: 0 }, career.stats); paintBike();
+  player = makeRider(track, 2.2, 0, { home: 0, miss: 0 }, bike()); paintBike();
   const slots = track.slots().slice(1);
   S.riders = [player]; S.views = [];
   if (!S.alone) RIVALS.forEach(([name, col, basePower, grip], i) => {
@@ -109,7 +113,7 @@ async function start(id) {
   loadCourse(id); renderer.compile(scene, camera);
   begin();
 }
-function begin() { S.count = 3.6; S.beep = 4; setMode('count'); note(''); $('#count').textContent = ''; }
+function begin() { if (!S.autopilot) countRide(S.course); S.count = 3.6; S.beep = 4; setMode('count'); note(''); $('#count').textContent = ''; }
 function togglePause() {
   if (S.mode === 'race' || S.mode === 'count') { S.resume = S.mode; setMode('pause'); $('[data-act=resume]').focus(); }
   else if (S.mode === 'pause') setMode(S.resume);
@@ -137,7 +141,7 @@ document.addEventListener('click', (e) => {
   if (a === 'next') start($('#next').dataset.id);
   if (a === 'shop') openShop();
   if (a === 'leave') leaveShop();
-  const solo = e.target.closest('[data-solo]')?.dataset.solo; if (solo) { S.solo = solo === '1'; try { localStorage.setItem('shred-solo', solo); } catch {} grid(); trails(); $(`[data-solo="${solo}"]`).focus(); }
+  const solo = e.target.closest('[data-solo]')?.dataset.solo; if (solo) { S.solo = solo !== '0'; S.ranked = solo === '2'; try { localStorage.setItem('shred-solo', solo); } catch {} grid(); trails(); $(`[data-solo="${solo}"]`).focus(); }
   const part = e.target.closest('[data-part]')?.dataset.part, coat = e.target.closest('[data-paint]')?.dataset.paint;
   if (part || coat) { startAudio(); const had = career.s.gold; (part ? career.upgrade(part) : career.usePaint(coat)) ? career.s.gold < had && sfx.buy() : sfx.no(); shop(); $(part ? `[data-part=${part}]` : `[data-paint=${coat}]`).focus(); }
   if (a === 'menu') { grid(); setMode('menu'); }
@@ -147,6 +151,9 @@ document.addEventListener('click', (e) => {
   if (a === 'crowd') setCrowd(crowd === 'on' ? 'off' : 'on');
   if (a === 'style') setStyle(nextLook());
   if (a === 'pause') togglePause();
+  if (a === 'boards') openBoards();
+  if (a === 'board-back') setMode(S.boardFrom);
+  if (a === 'rename') askName(rider());
 });
 
 // ------------------------------------------------------------------ trails + workshop
@@ -157,7 +164,8 @@ function trails() {
     const c = COURSES[id], lock = career.locked(id), have = career.tier(id), best = career.best(id), t = career.target(id), won = have ? TIERS.slice(TIERS.indexOf(have)).reverse() : [];
     return `<button class="trail" style="background-image:url(thumb/${id}.jpg)" ${lock ? 'disabled' : `data-course="${id}"`}>${won.length ? `<span class="won" aria-label="${cap(have)} medal">${won.map((m) => `<i class="medal ${m}"></i>`).join('')}</span>` : ''}<b>${c.name}</b><span>${c.kind}, ${(c.length / 1000).toFixed(2)} km${c.solo ? ', solo only' : ''}</span>${lock ? `<span class="beat">Win a medal on ${COURSES[lock].name}</span>` : `<span class="beat ${t.tier}"><i class="medal"></i>${t.name === 'your best' ? 'Your best' : 'Time to beat'} ${fmt(t.t)}</span>${best && have !== 'gold' ? `<span>Your best ${fmt(best)}</span>` : ''}`}</button>`;
   }).join('')}</section>`).join('');
-  for (const b of document.querySelectorAll('[data-solo]')) b.setAttribute('aria-checked', String((b.dataset.solo === '1') === !!S.solo));
+  for (const b of document.querySelectorAll('[data-solo]')) b.setAttribute('aria-checked', String(b.dataset.solo === (S.ranked ? '2' : S.solo ? '1' : '0')));
+  $('#rankinfo').hidden = !S.ranked;
 }
 let show; // the bike on display in the workshop
 function paintBike() {
@@ -177,7 +185,7 @@ function openShop() {
   show.root.visible = true;
   setMode('shop'); shop(); painter.cut(); $('#parts button:not(:disabled)')?.focus();
 }
-function leaveShop() { show.root.visible = false; painter.cut(); Object.assign(player, S.from === 'menu' ? career.stats : {}); setMode(S.from); }
+function leaveShop() { show.root.visible = false; painter.cut(); Object.assign(player, S.from === 'menu' ? bike() : {}); setMode(S.from); }
 
 // ------------------------------------------------------------------ messages
 const fmt = (t) => { const c = Math.floor(t * 100 + 1e-6); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
@@ -270,7 +278,48 @@ function results() {
   $('#table').innerHTML = rows.map((r, i) => `<tr class="${r === player ? 'me' : ''}"><td>${i + 1}</td><td><i style="background:${r.css || '#fff'}"></i>${r.name}</td><td>${i ? '+' + (est(r) - est(rows[0])).toFixed(2) : fmt(est(r))}</td></tr>`).join('');
   const nb = $('#next'), ok = next && !career.locked(next); nb.hidden = !ok; if (ok) { nb.dataset.id = next; nb.textContent = 'Next: ' + COURSES[next].name; }
   $('#done [data-act=retry]').focus();
+  online();
 }
+
+// ------------------------------------------------------------------ online times
+let entry = null; // the finished ranked run waiting to be posted
+function online() {
+  const box = $('#online'); box.hidden = !S.ranked || S.autopilot; entry = null; if (box.hidden) return;
+  entry = { track: S.course, v: version(S.course), t: player.finished, splits: S.splits.slice(0, 2), top: player.maxV, crashes: player.crashes };
+  $('#mini').replaceChildren(); $('[data-act=rename]').hidden = true;
+  const who = rider(); if (who) submit(who); else askName();
+}
+function askName(who) {
+  const f = $('#rider'); f.hidden = false; f.elements.name.value = who?.name || ''; f.elements.town.value = who?.town || ''; fillCountries(f.elements.country, who?.country);
+  $('[data-act=rename]').hidden = true; $('#post-msg').textContent = entry ? `Post ${fmt(entry.t)} to the leaderboard` : ''; f.elements.name.focus();
+}
+async function submit(who) {
+  const run = entry, f = $('#rider'), msg = $('#post-msg'); if (!run) return;
+  f.hidden = true; msg.textContent = 'Posting your time…';
+  try {
+    const data = await sendRun(who, run); if (run !== entry) return; // a newer run has finished since
+    msg.textContent = `You are number ${data.you.rank} on ${COURSES[run.track].name}. Your best online: ${fmt(data.you.t)}.`;
+    const near = data.rows.slice(0, 5); if (!near.some((r) => r.name === data.you.name)) near.push(data.you);
+    drawTable($('#mini'), near, fmt, data.you.name); $('[data-act=rename]').hidden = false;
+  } catch (err) { if (run !== entry) return; askName(who); msg.textContent = err.message; }
+}
+$('#rider').addEventListener('submit', (ev) => {
+  ev.preventDefault(); const f = ev.target.elements, who = checkRider({ name: f.name.value, country: f.country.value, town: f.town.value });
+  if (who.error) $('#post-msg').textContent = who.error; else submit(who);
+});
+async function showBoard(id) {
+  const msg = $('#board-msg'), table = $('#board-table'); table.replaceChildren(); msg.textContent = 'Loading…';
+  try {
+    const { rows } = await fetchTop(id); if ($('#board-track').value !== id) return;
+    msg.textContent = rows.length ? '' : 'No times yet. Be the first.'; drawTable(table, rows, fmt, rider()?.name);
+  } catch (err) { msg.textContent = err.message; }
+}
+function openBoards() {
+  S.boardFrom = S.mode === 'done' ? 'done' : 'menu'; const sel = $('#board-track');
+  sel.replaceChildren(...ORDER.map((id) => new Option(COURSES[id].name, id))); if (S.boardFrom === 'done') sel.value = S.course;
+  setMode('boards'); showBoard(sel.value); sel.focus();
+}
+$('#board-track').addEventListener('change', (ev) => showBoard(ev.target.value));
 
 // ------------------------------------------------------------------ camera + drawing
 const e = new THREE.Euler(0, 0, 0, 'YXZ');

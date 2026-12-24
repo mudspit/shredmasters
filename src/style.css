@@ -133,3 +133,20 @@ tr.me { background: var(--lime); color: var(--ink); font-weight: 700; } tr.me i 
 @media (min-width: 1700px) and (min-height: 900px) { #menu, #shop, #pause, #done, #hud { zoom: 1.3; } .trail { min-height: 12.5vh; } #menu { padding-block: 16px; } }
 
 #note.long { font-size: clamp(17px, 2.4vw, 34px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.15; }
+
+/* online leaderboard */
+[data-mode=boards] #boards { display: grid; padding: 20px; background: #0c1f23d9; }
+#rankinfo { font-size: 17px; }
+#online { margin: 0 0 18px; }
+#online[hidden], #rider[hidden] { display: none; }
+#rider { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+#rider label, #boards label { display: grid; gap: 4px; font-weight: 700; }
+#rider input, #rider select, #boards select { font: inherit; padding: 8px 10px; border: 0; border-radius: 3px; background: var(--chalk); color: var(--ink); max-width: 100%; user-select: text; }
+#rider small { flex-basis: 100%; opacity: .8; }
+.ranks { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 10px 0; }
+.ranks td { padding: 4px 8px; border-bottom: 1px solid #ffffff1f; }
+.ranks td:first-child { width: 3em; } .ranks td:last-child { text-align: right; }
+.ranks tr.me { background: #ffb01f33; }
+#boards { grid-template-columns: minmax(0, 1fr); } #boards .card { justify-self: center; min-width: 0; } #boards select { width: 100%; }
+@media (max-width: 640px) { #boards .card h2 { font-size: 32px; } .ranks td { padding: 4px; } }
+.fine { font-size: 14px; opacity: 0.75; }

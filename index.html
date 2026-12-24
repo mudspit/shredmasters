@@ -42,11 +42,13 @@
     <div class="tools"><span class="purse"><i class="coin"></i><b data-gold>0</b></span><button data-act="crowd">Crowd on</button><button data-act="voice">Voices on</button><label class="vol">Voice volume<input type="range" data-vol min="0" max="150" step="5" value="100"><output>100%</output></label><button data-act="cam">View: first person</button><button data-act="mute">Sound on</button><button class="go" data-act="shop">Workshop</button></div>
   </header>
   <div class="pick" role="radiogroup" aria-label="Kind of ride">
-    <button role="radio" data-solo="0">Race five rivals</button><button role="radio" data-solo="1">Ride alone against the clock</button>
+    <button role="radio" data-solo="0">Race five rivals</button><button role="radio" data-solo="1">Ride alone against the clock</button><button role="radio" data-solo="2">Ranked: online times</button>
   </div>
+  <p id="rankinfo" hidden>Ranked runs are solo on the stock bike. Your name, location and time go on a public board. <button data-act="boards">Leaderboard</button></p>
   <div id="trails"></div>
   <div class="keys"><span><kbd>W</kbd>pedal</span><span><kbd>S</kbd>brake</span><span><kbd>A</kbd><kbd>D</kbd>steer</span><span><kbd>Space</kbd>hop</span><span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reset</span><span><kbd>Esc</kbd>pause</span><span><kbd>M</kbd>mute</span><span><kbd>V</kbd>voices</span><span><kbd>G</kbd>change look</span></div>
   <div class="keys"><b>Freeride tricks, in the air</b><span><kbd>S</kbd>backflip</span><span><kbd>F</kbd>frontflip</span><span><kbd>Q</kbd><kbd>E</kbd>whip</span><span><kbd>X</kbd>no hands</span><span><kbd>C</kbd>superman</span><span><kbd>T</kbd>outside view</span></div>
+  <p class="fine">Rides are counted anonymously with a random number saved in your browser.</p>
   <p id="credit">Music: <a href="https://archive.org/details/ElPatapscoYamanoteLine" target="_blank" rel="noopener">“Pulaski Hi and Lois” by El Patapsco</a>, <a href="https://creativecommons.org/licenses/by/2.5/" target="_blank" rel="noopener">CC BY 2.5</a>, end trimmed</p>
 </main>
 
@@ -64,8 +66,18 @@
 
 <section id="done" class="screen"><div class="card wide">
   <div id="stamp"><small id="res-trail"></small><strong id="res-time"></strong><span id="res-title"></span></div>
+  <div id="online" hidden>
+    <form id="rider" autocomplete="off"><label>Name<input name="name" maxlength="16" required></label><label>Country<select name="country" required></select></label><label>Town (optional)<input name="town" maxlength="30"></label><button class="go">Post my time</button>
+    <small>Shown publicly. Do not use your full address.</small></form>
+    <p id="post-msg" role="status"></p><table id="mini" class="ranks"></table><button data-act="boards">Top 100</button> <button data-act="rename" hidden>Change name</button>
+  </div>
   <div class="cols"><div><ul id="ladder"></ul><p id="res-sub"></p></div><div><ul id="earned"></ul><table id="table"></table></div></div>
   <div class="acts"><button class="go" data-act="retry">Ride again</button><button data-act="next" id="next"></button><button data-act="shop">Workshop</button><button data-act="menu">All trails</button></div>
+</div></section>
+<section id="boards" class="screen"><div class="card wide">
+  <h2>Leaderboard</h2><label>Trail<select id="board-track"></select></label>
+  <p id="board-msg" role="status"></p><table id="board-table" class="ranks"></table>
+  <div class="acts"><button class="go" data-act="board-back">Back</button></div>
 </div></section>
 <section id="splash" aria-label="Shred Masters">
   <div class="art" aria-hidden="true">
