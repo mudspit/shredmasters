@@ -74,20 +74,20 @@ def add(a,ct,ty,t=None,mm=False):
     o={'bufferView':view(a.tobytes(),t),'componentType':ct,'count':len(a),'type':ty}
     if mm: o['min'],o['max']=a.min(0).tolist(),a.max(0).tolist()
     acc.append(o); return len(acc)-1
-JB=['frame','steer','lower','handL','handR','leverL','leverR','farmL','farmR']; MI={'glove','sleeve','grip','ring','brake','lever','hose','stan','cap','lowr','seal'}; BN={'lever':'lever','lowr':'lower','seal':'lower','frame':'frame'}; prims=[]
+JB=['frame','steer','lower','handL','handR','leverL','leverR','farmL','farmR','uarmL','uarmR']; MI={'glove','sleeve','grip','ring','brake','lever','hose','stan','cap','lowr','seal'}; BN={'lever':'lever','lowr':'lower','seal':'lower','frame':'frame'}; prims=[]
 for grp,mi in(('arms',0),('gear',1)):
     A={k:[] for k in 'pnujw'}
     for k in [str(a) for a in g[grp]]:
-        p,n,uv=g[k+'_p'],g[k+'_n'],g[k+'_uv']; N=len(p); w=np.zeros((N,9))
+        p,n,uv=g[k+'_p'],g[k+'_n'],g[k+'_uv']; N=len(p); w=np.zeros((N,11))
         if k=='glove':
             _,F=features(p,n); t=(p-W)@fa; f_=st(.0,.045,t)*.75; w[:,8]=f_; w[:,4]=1-f_; ti,tj=hd('index_02'),hd('index_01'); dI=np.linalg.norm(p-(tj+np.clip(((p-tj)@(ti-tj))/((ti-tj)@(ti-tj)),0,1)[:,None]*(ti-tj)),axis=1); from glovefn import tl; a,b=hd('index_02'),tl('index_03'); 
             dist=lambda A_,B_:np.linalg.norm(p-(A_+np.clip(((p-A_)@(B_-A_))/((B_-A_)@(B_-A_)),0,1)[:,None]*(B_-A_)),axis=1); near=np.minimum(dist(hd('index_02'),tl('index_02')),dist(hd('index_03'),tl('index_03'))); oth=np.minimum.reduce([dist(hd(f'{q}_0{i}'),tl(f'{q}_0{i}')) for q in('middle','ring','pinky') for i in(1,2,3)]); u=((p-hd('index_01'))@(hd('index_02')-hd('index_01')))/((hd('index_02')-hd('index_01'))@(hd('index_02')-hd('index_01'))); li=st(.35,1.25,np.where(near<dist(hd('index_01'),tl('index_01')),np.maximum(u,1.3),u))*((np.minimum(near,dI)<oth)&(np.minimum(near,dI)<.02)); w[:,6]=li; w[:,4]*=1-li; w[:,8]*=1-li
-        elif k=='sleeve': w[:,8]=1
+        elif k=='sleeve': E=hd('lowerarm'); d1=(hd('upperarm')-E)/np.linalg.norm(hd('upperarm')-E); bis=(d1-fa)*0+d1-fa*-1*0; q_=((p-E)@d1)-((p-E)@-fa); f_=st(-.075,.075,q_*.5); w[:,10]=f_; w[:,8]=1-f_
         elif k=='lever': w[:,6]=1
         else: w[:,JB.index(BN.get(k,'steer'))]=1
         for sg in((1,-1) if k in MI else (1,)):
             pp,nn,ww,q=p*[sg,1,1],n*[sg,1,1],w.copy(),np.arange(N)
-            if sg<0: ww[:,[3,4]]=w[:,[4,3]]; ww[:,[5,6]]=w[:,[6,5]]; ww[:,[7,8]]=w[:,[8,7]]; q=q.reshape(-1,3)[:,::-1].ravel()
+            if sg<0: ww[:,[3,4]]=w[:,[4,3]]; ww[:,[5,6]]=w[:,[6,5]]; ww[:,[7,8]]=w[:,[8,7]]; ww[:,[9,10]]=w[:,[10,9]]; q=q.reshape(-1,3)[:,::-1].ravel()
             o=np.argsort(-ww,1)[:,:4]; x=np.take_along_axis(ww,o,1); x/=x.sum(1,keepdims=True)
             for a,v in zip('pnujw',(pp,nn,uv,o,x)): A[a].append(v[q])
     c3=lambda a:np.stack([a[:,0],a[:,2],-a[:,1]],1); p,n,uv,j,w=[np.concatenate(A[a]) for a in 'pnujw']; p,n=c3(p),c3(n); uv=np.stack([uv[:,0],1-uv[:,1]],1); key=np.concatenate([p.round(5),n.round(2),uv.round(5)],1); _,first,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); big=len(first)>65534
@@ -97,7 +97,7 @@ def wp(im,q): b=io.BytesIO(); im.save(b,'WEBP',quality=q,method=6,exact=True,alp
 imgs=[{'bufferView':view(wp(i,q)),'mimeType':'image/webp','name':n} for i,q,n in((arms.base,82,'arms'),(arms.nim,80,'arms_n'),(arms.orm,76,'arms_orm'),(gear.base,82,'gear'),(gear.nim,80,'gear_n'),(gear.orm,78,'gear_orm'))]
 mt=lambda n,i:{'name':n,'pbrMetallicRoughness':{'baseColorTexture':{'index':i},'metallicFactor':1,'roughnessFactor':1,'metallicRoughnessTexture':{'index':i+2}},'normalTexture':{'index':i+1},'occlusionTexture':{'index':i+2}}
 nodes=[{'name':'pov','mesh':0,'skin':0}]+[{'name':b,'matrix':PV[b].T.ravel().tolist()} for b in JB]
-doc={'asset':{'version':'2.0','generator':'Shred Masters cockpit pipeline'},'extensionsUsed':['EXT_texture_webp'],'extensionsRequired':['EXT_texture_webp'],'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],'nodes':nodes,'meshes':[{'primitives':prims}],'skins':[{'joints':list(range(1,10)),'inverseBindMatrices':ib}],'materials':[mt('arms',0),mt('gear',3)],'textures':[{'sampler':0,'extensions':{'EXT_texture_webp':{'source':i}}} for i in range(6)],'samplers':[{'magFilter':9729,'minFilter':9987}],'images':imgs,'accessors':acc,'bufferViews':views,'buffers':[{'byteLength':0}]}
+doc={'asset':{'version':'2.0','generator':'Shred Masters cockpit pipeline'},'extensionsUsed':['EXT_texture_webp'],'extensionsRequired':['EXT_texture_webp'],'scene':0,'scenes':[{'nodes':list(range(len(nodes)))}],'nodes':nodes,'meshes':[{'primitives':prims}],'skins':[{'joints':list(range(1,12)),'inverseBindMatrices':ib}],'materials':[mt('arms',0),mt('gear',3)],'textures':[{'sampler':0,'extensions':{'EXT_texture_webp':{'source':i}}} for i in range(6)],'samplers':[{'magFilter':9729,'minFilter':9987}],'images':imgs,'accessors':acc,'bufferViews':views,'buffers':[{'byteLength':0}]}
 while len(buf)%4: buf.append(0)
 doc['buffers'][0]['byteLength']=len(buf); js=json.dumps(doc,separators=(',',':')).encode(); js+=b' '*(-len(js)%4); open('cockpit.glb','wb').write(struct.pack('<4sII',b'glTF',2,28+len(js)+len(buf))+struct.pack('<I4s',len(js),b'JSON')+js+struct.pack('<I4s',len(buf),b'BIN\0')+buf); print('MB',(len(js)+len(buf))/1e6)
 def prev(a,tint): im=np.array(a.base).astype(float)/255; k=((1-im[...,3:])/.75); return Image.fromarray((im[...,:3]*(1-k+k*np.array(tint))*255).clip(0,255).astype(np.uint8))

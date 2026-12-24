@@ -20,7 +20,7 @@ export const DRACO_DECODER = 'https://www.gstatic.com/draco/versioned/decoders/1
 export const BONES = {
   bike: ['frame', 'swing', 'rocker', 'shock', 'steer', 'lower', 'wheelF', 'wheelR', 'crank', 'pedalL', 'pedalR'],
   rider: ['pelvis', 'torso', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'shoeL', 'shoeR'],
-  pov: ['frame', 'steer', 'lower', 'wheelF', 'handL', 'handR', 'leverL', 'leverR', 'farmL', 'farmR'],
+  pov: ['frame', 'steer', 'lower', 'wheelF', 'handL', 'handR', 'leverL', 'leverR', 'farmL', 'farmR', 'uarmL', 'uarmR'],
 };
 const glb = {};
 export async function loadGLBAssets(files = GLB_ASSETS) {
@@ -47,7 +47,7 @@ async function loadSkinned(url) {
 export async function loadRiderModel() { [sculpt, cockpit] = await Promise.all([loadSkinned('models/rider.glb'), loadSkinned('models/cockpit.glb')]); }
 // The arms and cockpit you see in first person (blender/cockpit). Low alpha in the colour map marks what takes the jersey or frame colour.
 function cockpitMaterial(src, tint) {
-  const m = src.clone(), gear = m.name === 'gear'; m.envMap = room; m.envMapIntensity = gear ? 0.95 : 0.6; m.normalScale.set(1.1, 1.1); m.transparent = false;
+  const m = src.clone(), gear = m.name === 'gear'; m.envMap = room; m.envMapIntensity = gear ? 0.95 : 0.6; m.normalScale.set(1.1, 1.1); m.transparent = false; m.side = THREE.DoubleSide;
   const u = { uTint: { value: new THREE.Color(tint) }, uGain: { value: gear ? 1 : 1.4 } }; m.userData.tint = u.uTint.value;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -350,7 +350,7 @@ class Rig {
   fromHand(name, p) { const h = this.b[name], s = this.b.steer; h.updateMatrix(); s.updateMatrix(); return p.clone().applyMatrix4(h.matrix).applyMatrix4(s.matrix); }
   dispose() { this.skeleton.dispose(); this.skinned?.dispose(); }
 }
-const tmp = V(), mx = new THREE.Matrix4(), zz = V(), xx = V();
+const tq = new THREE.Quaternion(), tmp = V(), mx = new THREE.Matrix4(), zz = V(), xx = V();
 function aim(bone, a, b, back) { // Y along a to b, Z as close to `back` as possible
   const y = tmp.copy(b).sub(a).normalize(); xx.crossVectors(y, back).normalize(); zz.crossVectors(xx, y); bone.position.copy(a); bone.quaternion.setFromRotationMatrix(mx.makeBasis(xx, y, zz));
 }
@@ -401,6 +401,9 @@ export class RiderAndBike {
       b['lever' + q].rotation.set(0, s * (w.brake * 0.17), 0);
       const wrist = rig.fromHand('hand' + q, V(0, 0.018, 0.122)), elbow = V(s * (0.56 + push * 0.03) - w.lean * 0.12, 1.02 - w.tuck * 0.07 + push * 0.03 + s * w.lean * 0.16, 0.13 + push * 0.03);
       aim(b['farm' + q], wrist, elbow, V(s * 0.35, 1, 0.1));
+      // the upper arm runs from the elbow back to a shoulder that stays with your head, however far the bike leans
+      b.frame.updateMatrix(); const sh = V(s * 0.17 - w.lean * 0.12, 1.415, 0.39).applyQuaternion(tq.copy(this.tilt.quaternion).invert()).sub(rig.group.position).applyMatrix4(mx.copy(b.frame.matrix).invert());
+      aim(b['uarm' + q], wrist.clone().addScaledVector(elbow.clone().sub(wrist).normalize(), 0.282), sh, V(s * 0.6, 0.8, 0));
     }
   }
   body(rig, dt, crank, speed) {

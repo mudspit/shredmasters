@@ -1,6 +1,6 @@
 import sys; sys.path.insert(0,'/tmp/p'); from pcommon import *; import bmesh
 bpy.ops.wm.open_mainfile(filepath='/tmp/p/armhi.blend'); Z=np.load('/tmp/p/gear.npz'); BN={'lever':'leverR','lowr':'lower','seal':'lower','frame':'frame'}
-ARMS={'glove':(6800,1.25),'sleeve':(3400,.75)}; GEAR={'bar':(1300,1.1),'grip':(1500,.8),'ring':(900,1.1),'brake':(1700,1.3),'lever':(800,1.),'hose':(700,.7),'stem':(2600,1.45),'crownU':(2600,1.35),'crownL':(1500,.8),'stan':(420,.7),'cap':(800,1.2),'lowr':(1000,.55),'seal':(340,.7),'frame':(2000,.8)}
+ARMS={'glove':(6800,1.25),'sleeve':(4200,.72)}; GEAR={'bar':(1300,1.1),'grip':(1500,.8),'ring':(900,1.1),'brake':(1700,1.3),'lever':(800,1.),'hose':(700,.7),'stem':(2600,1.45),'crownU':(2600,1.35),'crownL':(1500,.8),'stan':(420,.7),'cap':(800,1.2),'lowr':(1000,.55),'seal':(340,.7),'frame':(2000,.8)}
 for k in GEAR:
     M=np.array(BM(BN.get(k,'steer'))); o=mesh(k,Z[k+'_v']@M[:3,:3].T+M[:3,3],Z[k+'_f']); m=o.modifiers.new('s','SMOOTH'); m.iterations=2; bpy.context.view_layer.objects.active=o; bpy.ops.object.modifier_apply(modifier='s')
 for grp,B in(('arms',ARMS),('gear',GEAR)):
