@@ -88,6 +88,9 @@ h1 { line-height: 0; } h1 svg { width: clamp(230px, 27vw, 380px); height: auto; 
 .card { width: min(560px, 100%); margin: auto; padding: 28px 32px 30px; background: var(--panel); border-radius: 4px; } .card.wide { width: min(820px, 100%); }
 [data-mode=pause] #pause, [data-mode=done] #done { display: grid; padding: 20px; }
 .card h2 { font: 400 46px/1 var(--chunk); margin-bottom: 10px; }
+.vol { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 10px; background: #0c1f23c4; color: #fff; font-weight: 700; }
+.vol input { width: 110px; accent-color: #ffb01f; }
+.vol output { min-width: 4ch; }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 #stamp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin-bottom: 18px; }
 #stamp small { flex-basis: 100%; font: 800 28px/1 var(--big); } #stamp strong { font: 800 clamp(76px, 14vw, 124px)/.88 var(--big); font-variant-numeric: tabular-nums; letter-spacing: -.02em; animation: stamp .35s cubic-bezier(.2, .9, .3, 1); color: var(--m, var(--chalk)); }

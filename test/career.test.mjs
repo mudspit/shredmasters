@@ -6,7 +6,7 @@ const mem = (o = {}) => ({ o, getItem: (k) => o[k] ?? null, setItem: (k, v) => {
 let m = mem(), c = new Career(m); const id = ORDER[3], next = ORDER[4];
 check(ORDER.every((x) => COURSES[x]) && Object.keys(COURSES).length === ORDER.length, 'every trail is on the list');
 check(ORDER.every((x) => PAR[x][0] < PAR[x][1] && PAR[x][1] < PAR[x][2] && PAR[x][3] < PAR[x][4] && PAR[x][4] < 1), 'times to beat are in order');
-check(ORDER.filter((x) => !c.locked(x)).length === 9 && c.locked(next) === id, 'four trails, three single tracks and two freeride lines open at the start');
+check(ORDER.filter((x) => !c.locked(x)).length === 10 && c.locked(next) === id, 'four trails, four single tracks and two freeride lines open at the start');
 check(c.target(id).tier === 'bronze', 'first time to beat is bronze');
 let r = c.finish(id, PAR[id][2] + 5, [1, 2], 0); check(!r.tier && r.bonus === 0 && c.locked(next), 'too slow: no medal, still locked');
 r = c.finish(id, PAR[id][2], [40, 80], 1); check(r.tier === 'bronze' && r.bonus === 40 && r.podium === 30 && r.unlocked === next && r.newMedal, 'bronze pays, wins, unlocks');

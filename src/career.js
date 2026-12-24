@@ -1,7 +1,7 @@
 // Progress: gold, bike parts, paint, best times and medals. No graphics in here, so it can be tested in Node.
 
-export const ORDER = ['enduro', 'downhill', 'granite', 'gulch', 'skyline', 'mesa', 'copper', 'dusk', 'sipit', 'skulls', 'dausdos', 'rampage', 'hardline'];
-export const FREE = ['sipit', 'skulls', 'dausdos', 'rampage', 'hardline']; // open from the start, whatever else is won
+export const ORDER = ['enduro', 'downhill', 'granite', 'gulch', 'skyline', 'mesa', 'copper', 'dusk', 'sipit', 'skulls', 'dausdos', 'baloc', 'rampage', 'hardline'];
+export const FREE = ['sipit', 'skulls', 'dausdos', 'baloc', 'rampage', 'hardline']; // open from the start, whatever else is won
 export const OPEN = 4; // trails open from the start; each later one needs a medal on the trail before it
 export const TIERS = ['gold', 'silver', 'bronze'];
 export const BONUS = { gold: 150, silver: 80, bronze: 40 }, PODIUM = [30, 20, 10];
@@ -23,7 +23,7 @@ export const PAR = {
   enduro: [114.2, 119.5, 129, 0.331, 0.67], downhill: [104.5, 111, 123, 0.354, 0.689], granite: [114.4, 118.8, 128, 0.373, 0.699], skyline: [103.2, 109.5, 121, 0.339, 0.69],
   gulch: [104.8, 111.5, 121, 0.365, 0.692], mesa: [98.4, 104, 114, 0.343, 0.657], copper: [118, 123.2, 132, 0.326, 0.676], dusk: [122.8, 127.5, 136, 0.33, 0.667],
   sipit: [125.5, 131, 144, 0.311, 0.659], skulls: [80, 86, 97, 0.355, 0.718], dausdos: [121.5, 127, 141, 0.326, 0.685],
-  rampage: [97.5, 101.5, 112, 0.347, 0.684], hardline: [107.5, 112, 123, 0.364, 0.728],
+  baloc: [126, 131.5, 144, 0.345, 0.696], rampage: [97.5, 101.5, 112, 0.347, 0.684], hardline: [107.5, 112, 123, 0.364, 0.728],
 };
 
 const fresh = () => ({ gold: 0, parts: { drive: 0, tyres: 0, fork: 0, brakes: 0, frame: 0 }, paint: 'teal', paints: ['teal'], best: {}, paid: {} });

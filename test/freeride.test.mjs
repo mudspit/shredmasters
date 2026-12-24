@@ -2,7 +2,7 @@
 import { Track, COURSES } from '../src/track.js';
 import { makeRider, stepRider } from '../src/sim.js';
 let bad = 0; const check = (ok, m) => { console.log(ok ? 'ok  ' : 'FAIL', m); if (!ok) bad++; };
-for (const id of ['rampage', 'hardline']) {
+for (const id of ['rampage', 'hardline', 'baloc']) {
   const t = new Track(COURSES[id]);
   check(t.airs.every((o, i) => !i || o.start >= t.airs[i - 1].end - 0.01), `${id}: ${t.airs.length} jumps and drops, none overlap`);
   check(t.airs.every((o) => { for (let d = o.lip - 8; d < o.end; d += 2) if (Math.abs(t.curvature(d)) > 0.004) return false; return true; }), `${id}: every flight is straight`);
@@ -13,4 +13,7 @@ for (const id of ['rampage', 'hardline']) {
   }
 }
 check(COURSES.rampage.solo === true && !COURSES.hardline.solo, 'Rampage is solo only');
+{ const t = new Track(COURSES.baloc), climbs = t.runs.filter((r) => r.climb);
+  check(climbs.length === 3 && climbs.every((r) => t.cy(r.d1) > t.cy(r.d0) + 4), `baloc: three climbs (${climbs.map((r) => (t.cy(r.d1) - t.cy(r.d0)).toFixed(1) + ' m').join(', ')})`);
+  check(t.airs.length === 1 && t.L - t.airs[0].lip < 60, 'baloc: the one big jump is at the finish'); }
 process.exit(bad ? 1 : 0);

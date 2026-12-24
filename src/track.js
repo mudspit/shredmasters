@@ -1,7 +1,7 @@
 // Track definition and height field.
 // Track space: d = distance down the mountain (world z = -d), x = world x, lat = metres right of the trail centre.
 
-import { RAMPAGE, HARDLINE, lineLength, layLine, deckY, dress, ridge } from './freeride.js';
+import { RAMPAGE, HARDLINE, BALOC, lineLength, layLine, deckY, dress, ridge } from './freeride.js';
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -139,6 +139,14 @@ export const COURSES = {
     theme: {
       sunDir: [0.4, 0.82, 0.25], sun: 0xfdf6cf, sunI: 4.5, skyTop: 0x3f94b4, skyLow: 0xcdeae0, fog: 0x8fb3a0, fogD: 0.0088, cloud: 0.4, gate: 1, fence: 0, chunky: 1, toads: 0.35,
       hemiSky: 0xaadccc, hemiGround: 0x565a34, hemiI: 1.5, dirt: 0xa88e76, litter: 0x7fae40, turf: 'grass', cliff: 0x8d9284, wet: 0.4, leaf: [0.95, 1.38, 0.62], wallTint: [0.74, 1.12, 0.76], ferns: 0.9, shrubs: 0.6, treeferns: 0.15, roots: 0.22, moss: 1, mountains: [0xa3b6ae, 0x869f92, 0x6c8576],
+    },
+  },
+  baloc: {
+    id: 'baloc', name: 'Baloc Trail', kind: 'Enduro', region: 'Single Track', shape: 'alpine', length: lineLength(BALOC), seed: 251, half: 0.95, line: BALOC, laneTrees: 1.2, boulders: 0.05, jump: [1, 1], coinV: 15,
+    theme: {
+      sunDir: [-0.4, 0.75, 0.3], sun: 0xf6ffd4, sunI: 4.6, skyTop: 0x2f97c4, skyLow: 0xcdeee4, fog: 0x93bfa4, fogD: 0.0045, cloud: 0.35, gate: 1, fence: 0, chunky: 1, toads: 0.45,
+      hemiSky: 0xaee2cc, hemiGround: 0x3f5a22, hemiI: 1.55, dirt: 0x9a775a, litter: 0x6fb52e, turf: 'grass', cliff: 0x76825f, wet: 0.4, leaf: [0.85, 1.45, 0.55], wallTint: [0.68, 1.18, 0.68], ferns: 2, treeferns: 0.3, roots: 0.3, moss: 1, view: 1, shrubs: 0.5, tufts: 3, blooms: 0.6, tuftTint: [0.45, 0.66, 0.3],
+      mountains: [0x86ab8c, 0x5f8a66, 0x3f6b48], peaks: { h: 340, base: 0x3f6e34, rock: 0x5f7a52, snow: 0 },
     },
   },
   // Freeride: hand-drawn lines (src/freeride.js).
@@ -374,6 +382,7 @@ export class Track {
       const near = R() < (one ? 0.5 : 0.36);
       const a = near ? lerp(one ? this.half + 0.9 : 5.0, 13, R()) : lerp(11, 60, Math.pow(R(), 0.75));
       const lat = R() < 0.5 ? -a : a;
+      if (T.view && lat > 4 && R() < 0.93) continue; // open downhill side, so the mountains show
       if (vnoise(q * 0.03, lat > 0 ? 3 : 40) < 0.16 && near) continue; // small clearings
       if (T.trees) { // open country: scattered pines, cacti and rock spires
         let p = R(), k = T.trees[0]; for (const e of T.trees) { k = e; if ((p -= e[1]) < 0) break; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: Baloc Trail and voice volume (`feature/baloc-trail`)
+
+- New single track, Baloc Trail: lush green hills, sharp S-bends, three climbs and a 20 m jump at the finish. Open from the start.
+- Voice volume slider (0 to 150%) in the menu and pause screen, remembered between visits.
+
 ## Unreleased: superman pose fix (`fix/superman-pose`)
 
 - Superman trick: legs stretch straight behind with the knees down, the hips follow the back, boots stay on the ankles and the waist no longer tears open.

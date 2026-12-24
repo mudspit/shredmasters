@@ -12,7 +12,7 @@ import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { Painter } from './post.js';
-import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices } from './audio.js';
+import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices, setVoiceLevel } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), powerPreference: 'high-performance' });
@@ -117,6 +117,8 @@ function togglePause() {
 const asked = new URLSearchParams(location.search).get('crowd'); let crowd = 'on'; try { crowd = localStorage.getItem('shred-crowd') || 'on'; } catch {} if (asked === 'on' || asked === 'off') crowd = asked;
 function setCrowd(v) { crowd = v; if (world) world.showFans = v === 'on'; for (const b of document.querySelectorAll('[data-act=crowd]')) b.textContent = v === 'on' ? 'Crowd on' : 'Crowd off'; try { localStorage.setItem('shred-crowd', v); } catch {} }
 function setTalk(on) { setVoices(on); for (const b of document.querySelectorAll('[data-act=voice]')) { b.textContent = on ? 'Voices on' : 'Voices off'; b.setAttribute('aria-pressed', on); } try { localStorage.setItem('shred-voices', on ? 'on' : 'off'); } catch {} }
+function setVol(v) { v = Math.round(clamp(Number.isFinite(+v) ? +v : 100, 0, 150)); setVoiceLevel(v / 100); for (const i of document.querySelectorAll('[data-vol]')) { i.value = v; i.nextElementSibling.textContent = v + '%'; } try { localStorage.setItem('shred-voice-vol', v); } catch {} }
+document.addEventListener('input', (e) => { if (e.target.matches('[data-vol]')) setVol(e.target.value); });
 function setCam(v) { cam.chase = v === 'chase'; painter.cut(); for (const b of document.querySelectorAll('[data-act=cam]')) b.textContent = cam.chase ? 'View: outside' : 'View: first person'; try { localStorage.setItem('shred-cam', v); } catch {} }
 const LOOKS = { bold: 'Bold', real: 'Realistic', painted: 'Painted' };
 const nextLook = () => { const k = Object.keys(LOOKS); return k[(k.indexOf(painter.style) + 1) % k.length]; };
@@ -405,7 +407,7 @@ function frame(now) {
   initRiderAssets(renderer);
   await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadRiderModel(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
-  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd); let talk = 'on'; try { talk = localStorage.getItem('shred-voices') || 'on'; } catch {} setTalk(talk !== 'off'); let eye = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'chase' : 'first'; try { eye = localStorage.getItem('shred-cam') || eye; } catch {} setCam(eye);
+  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd); let talk = 'on'; try { talk = localStorage.getItem('shred-voices') || 'on'; } catch {} setTalk(talk !== 'off'); let loud = 100; try { loud = localStorage.getItem('shred-voice-vol') ?? 100; } catch {} setVol(loud); let eye = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'chase' : 'first'; try { eye = localStorage.getItem('shred-cam') || eye; } catch {} setCam(eye);
   loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);
   // test hook, development builds only
   if (import.meta.env.DEV) window.game = { S, get you() { return you; }, THREE, RiderAndBike, loadGLBAssets, get player() { return player; }, get track() { return track; }, renderer, painter, camera, scene, career, grid, openShop, start, advance, draw, keys,

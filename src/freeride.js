@@ -24,6 +24,19 @@ export const HARDLINE = [
   ['gap', 22, 2.5, 0.5, 34, { kick: 0.46, lip: 7, deep: 5, name: 'Ninety-footer' }], ['run', 28, 0.3], ['gap', 21, 3.5, 0.5, 34, { kick: 0.42, lip: 7, deep: 5, name: 'Second double' }], ['run', 26, 0.16], ['gap', 18, 3, 0.5, 30, { kick: 0.4, lip: 7, deep: 4, name: 'Finish jump' }], ['run', 82, 0.03],
 ];
 
+// Baloc Trail: single track through green hills. Sharp S-bends both ways, three climbs, and one big jump at the line.
+const bends = (n, len, swing, slope) => Array.from({ length: n }, (_, i) => ['turn', len, i % 2 ? -swing : swing, slope]);
+export const BALOC = [
+  ['run', 46, 0.14], ...bends(6, 26, 0.8, 0.17), ['turn', 24, 0, 0.1],
+  ['run', 62, -0.12, { climb: 1 }], ['turn', 30, 0.45, -0.1], ['turn', 30, 0, -0.08],
+  ['run', 16, 0.16], ['run', 18, 0.2, { roots: 1 }], ...bends(6, 24, 0.82, 0.18), ['turn', 24, 0, 0.14], ['run', 20, 0.16, { rocks: 1 }],
+  ['run', 56, -0.13, { climb: 1 }], ['turn', 30, -0.5, -0.11], ['turn', 30, 0, -0.08],
+  ['run', 20, 0.18], ['run', 18, 0.22, { garden: 1 }], ...bends(5, 26, 0.78, 0.17), ['turn', 26, 0, 0.14], ['run', 14, 0.18, { log: 1 }],
+  ['run', 54, -0.14, { climb: 1 }], ['turn', 30, 0.4, -0.1], ['turn', 30, 0, -0.06],
+  ['run', 16, 0.2], ...bends(4, 26, 0.75, 0.2), ['turn', 28, 0, 0.18], ['run', 56, 0.34],
+  ['gap', 20, 5, 0.5, 28, { kick: 0.34, lip: 7, deep: 9, deck: 1, name: 'Finish jump' }], ['run', 8, 0.04],
+];
+
 const HARD = { drop: { kick: -0.12, lip: 5 }, gap: { kick: 0.2, lip: 6 } };
 export const lineLength = (line) => line.reduce((n, p) => n + size(p), 0);
 const size = ([kind, a, b, c, e, f]) => (kind === 'run' || kind === 'turn' ? a : kind === 'drop' ? HARD.drop.lip + c : (f?.lip ?? HARD.gap.lip) + a + e);

@@ -14,6 +14,7 @@ export function startAudio() {
   if (ctx) { ctx.resume(); music(playing); return; }
   ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.7;
   const c = ctx.createDynamicsCompressor(); master.connect(c).connect(ctx.destination);
+  voiceBus = ctx.createGain(); voiceBus.gain.value = voiceLevel; voiceBus.connect(master);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = loop('bandpass', 500, 0.6); tyre = loop('lowpass', 220, 0.8); chain = loop('bandpass', 2600, 3);
@@ -72,12 +73,15 @@ export const sfx = {
 };
 
 // ------------------------------------------------------------------ rider voices: real recordings, all CC0 (docs/ASSET_LICENSES.md)
+export let voiceLevel = 1; // 0 to 1.5, set by the volume slider; 1 is the mix as recorded
+let voiceBus;
+export function setVoiceLevel(v) { voiceLevel = clamp(v, 0, 1.5); voiceBus?.gain.setTargetAtTime(voiceLevel, ctx.currentTime, 0.03); }
 let voices, lungs, effort = 0; const quiet = {}, last = {};
 async function loadVoices() {
   try {
     voices = await ctx.decodeAudioData(await (await fetch('voice/riders.mp3')).arrayBuffer());
     const s = ctx.createBufferSource(); s.buffer = voices; s.loop = true; s.loopStart = BREATH[0]; s.loopEnd = BREATH[0] + BREATH[1];
-    lungs = { s, g: ctx.createGain() }; lungs.g.gain.value = 0; s.connect(lungs.g).connect(master); s.start(0, BREATH[0]);
+    lungs = { s, g: ctx.createGain() }; lungs.g.gain.value = 0; s.connect(lungs.g).connect(voiceBus); s.start(0, BREATH[0]);
   } catch (e) { console.warn('No rider voices', e.message); }
 }
 const breathe = (v) => lungs?.g.gain.setTargetAtTime(v, ctx.currentTime, v ? 0.5 : 0.15);
@@ -91,7 +95,7 @@ export function voice(who, mood, { vol = 1, far = 0, side = 0 } = {}) {
   q?.stop?.(); let i = (Math.random() * set.length) | 0; if (set.length > 1 && last[who + mood] === i) i = (i + 1) % set.length; last[who + mood] = i;
   const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), [at, len] = set[i], rate = 0.96 + Math.random() * 0.08;
   s.buffer = voices; s.playbackRate.value = rate; g.gain.value = vol / (1 + (far / 9) ** 2); p.pan.value = clamp(side, -0.85, 0.85);
-  s.connect(g).connect(p).connect(master); s.start(t, at, len);
+  s.connect(g).connect(p).connect(voiceBus); s.start(t, at, len);
   quiet[who] = { until: t + len / rate + (mood === 'joy' ? 1.6 : mood === 'effort' ? 0.5 : 0.25), rank: URGENT[mood], stop: () => { g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); s.stop(ctx.currentTime + 0.1); } };
   return true;
 }
