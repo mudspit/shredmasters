@@ -20,7 +20,7 @@ export const DRACO_DECODER = 'https://www.gstatic.com/draco/versioned/decoders/1
 export const BONES = {
   bike: ['frame', 'swing', 'rocker', 'shock', 'steer', 'lower', 'wheelF', 'wheelR', 'crank', 'pedalL', 'pedalR'],
   rider: ['pelvis', 'torso', 'head', 'uarmL', 'uarmR', 'farmL', 'farmR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'shoeL', 'shoeR'],
-  pov: ['frame', 'steer', 'lower', 'wheelF', 'handL', 'handR', 'leverL', 'leverR', 'farmL', 'farmR', 'uarmL', 'uarmR'],
+  pov: ['frame', 'steer', 'lower', 'wheelF', 'handL', 'handR', 'leverL', 'leverR', 'farmL', 'farmR', 'uarmL', 'uarmR', 'fingL', 'fingR'],
 };
 const glb = {};
 export async function loadGLBAssets(files = GLB_ASSETS) {
@@ -71,7 +71,7 @@ function kitMaterial(src, jersey, helmet) {
 }
 
 // ------------------------------------------------------------------ measurements (metres, forward is -Z)
-const V = (x, y, z) => new THREE.Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), SWING = V(0, 0.9, -0.3), MIDDLE = V(0, 0.98, 0.05);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const TILT = 27 * Math.PI / 180;               // 63 degree head angle
 const HEAD = V(0, 0.93, -0.34), AXLE = V(0, -0.653, -0.049), TRAVEL = 0.17, WHEEL = 0.37;
@@ -306,8 +306,8 @@ function buildPov(k) {
 }
 
 // ------------------------------------------------------------------ one skinned rig
-const PARENT = { swing: 'frame', rocker: 'frame', shock: 'frame', steer: 'frame', crank: 'frame', lower: 'steer', wheelF: 'lower', wheelR: 'swing', pedalL: 'crank', pedalR: 'crank', handL: 'steer', handR: 'steer', leverL: 'steer', leverR: 'steer' };
-const REST = { swing: PIVOT, rocker: ROCKER, shock: SHOCK, steer: HEAD, crank: BB, lower: AXLE, wheelR: REAR, pedalL: V(-0.135, CRANK, 0), pedalR: V(0.135, -CRANK, 0), handL: V(-GRIP.x, GRIP.y, GRIP.z), handR: GRIP, leverL: V(-LEVER.x, LEVER.y, LEVER.z), leverR: LEVER };
+const PARENT = { swing: 'frame', rocker: 'frame', shock: 'frame', steer: 'frame', crank: 'frame', lower: 'steer', wheelF: 'lower', wheelR: 'swing', pedalL: 'crank', pedalR: 'crank', handL: 'steer', handR: 'steer', leverL: 'steer', leverR: 'steer', fingL: 'steer', fingR: 'steer' };
+const REST = { swing: PIVOT, rocker: ROCKER, shock: SHOCK, steer: HEAD, crank: BB, lower: AXLE, wheelR: REAR, pedalL: V(-0.135, CRANK, 0), pedalR: V(0.135, -CRANK, 0), handL: V(-GRIP.x, GRIP.y, GRIP.z), handR: GRIP, leverL: V(-LEVER.x, LEVER.y, LEVER.z), leverR: LEVER, fingL: V(-LEVER.x, LEVER.y, LEVER.z), fingR: LEVER };
 const BUILD = { bike: buildBike, rider: buildRider, pov: buildPov }, baked = {}, BALL = new THREE.Sphere(V(0, 0.9, 0), 1.7);
 class Rig {
   constructor(kinds, own, sharp) {
@@ -321,9 +321,10 @@ class Rig {
       const skin = kind === 'rider' ? sculpt : kind === 'pov' ? cockpit : null, pov = kind === 'pov';
       if (skin) {
         const hold = this.meshes[kind] = new THREE.Group(), sk = this.skinned = new THREE.Skeleton(skin.joints.map((n) => b[n]), skin.inverses); this.group.add(hold);
+        if (pov) this.gloved = new THREE.Skeleton(skin.joints.map((n) => b[n.replace('lever', 'fing')]), skin.inverses); // the brake finger can leave the lever
         for (const part of skin.parts) {
           const m = new THREE.SkinnedMesh(part.geometry, pov ? (own[part.material.name] ||= cockpitMaterial(part.material, (part.material.name === 'gear' ? own.frame : own.jersey).color)) : part.material.name === 'kit' ? (own.kit ||= kitMaterial(part.material, own.jersey.color, own.helmet.color)) : lensMat);
-          m.bind(sk, new THREE.Matrix4()); m.boundingSphere = BALL; m.receiveShadow = true; m.frustumCulled = !pov; hold.add(m);
+          m.bind(pov && part.material.name !== 'gear' ? this.gloved : sk, new THREE.Matrix4()); m.boundingSphere = BALL; m.receiveShadow = true; m.frustumCulled = !pov; hold.add(m);
         }
         if (!pov) continue;
       }
@@ -348,11 +349,22 @@ class Rig {
   }
   // point in a hand's space, measured in the frame's space
   fromHand(name, p) { const h = this.b[name], s = this.b.steer; h.updateMatrix(); s.updateMatrix(); return p.clone().applyMatrix4(h.matrix).applyMatrix4(s.matrix); }
-  dispose() { this.skeleton.dispose(); this.skinned?.dispose(); }
+  dispose() { this.skeleton.dispose(); this.skinned?.dispose(); this.gloved?.dispose(); }
 }
 const tq = new THREE.Quaternion(), tmp = V(), mx = new THREE.Matrix4(), zz = V(), xx = V();
 function aim(bone, a, b, back) { // Y along a to b, Z as close to `back` as possible
   const y = tmp.copy(b).sub(a).normalize(); xx.crossVectors(y, back).normalize(); zz.crossVectors(xx, y); bone.position.copy(a); bone.quaternion.setFromRotationMatrix(mx.makeBasis(xx, y, zz));
+}
+// takes a hand off the bar towards a point in the frame's space
+function letGo(rig, q, s, k, to, bend) {
+  const h = rig.b['hand' + q], st = rig.b.steer; h.position.set(s * GRIP.x, GRIP.y, GRIP.z); if (k < 0.001) return;
+  st.updateMatrix(); h.position.lerp(to.applyMatrix4(mx.copy(st.matrix).invert()), k * k * (3 - 2 * k)); h.rotation.x += bend * k; h.rotation.y -= s * 0.75 * k; h.rotation.z -= s * 0.35 * k; h.updateMatrix();
+}
+// the brake finger rides on the lever, and goes with the hand when it lets go
+function finger(b, q, s) {
+  const f = b['fing' + q], l = b['lever' + q], h = b['hand' + q]; l.updateMatrix(); h.updateMatrix();
+  mx.makeRotationX(-TILT).setPosition(s * GRIP.x, GRIP.y, GRIP.z).invert().premultiply(h.matrix); const off = h.position.distanceTo(tmp.set(s * GRIP.x, GRIP.y, GRIP.z)) > 0.004;
+  if (off) mx.multiply(l.matrix); else mx.copy(l.matrix); mx.decompose(f.position, f.quaternion, f.scale);
 }
 function joint(a, b, l1, l2, out) { // where a knee or elbow goes
   const v = b.clone().sub(a), d = clamp(v.length(), 0.05, (l1 + l2) * 0.999), n = v.normalize(), k = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - k * k));
@@ -362,11 +374,11 @@ function joint(a, b, l1, l2, out) { // where a knee or elbow goes
 // ------------------------------------------------------------------ the public class
 export class RiderAndBike {
   constructor({ jersey = 0x2d3238, helmet = 0xd8dadb, rider = true } = {}) {
-    this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.showRider = rider;
+    this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.showRider = rider; this.loose = new THREE.Quaternion(); this.shift = V(); this.whip = 0; this.pitch = 0;
     const own = (n, c) => Object.assign(mats[n].clone(), { color: new THREE.Color(c) }); this.mat = { frame: dirty(mats.frame.clone()), jersey: own('jersey', jersey), helmet: own('helmet', helmet), sharp: {} };
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.blob.renderOrder = 1; this.root.add(this.blob);
-    this.spin = 0; this.crank = Math.PI / 2; this.lastCrank = null; this.front = this.rear = 0.2; this.t = 0; this.w = { lean: 0, back: 0, fwd: 0, air: 0, tuck: 0.2, steer: 0, brake: 0 };
+    this.spin = 0; this.crank = Math.PI / 2; this.lastCrank = null; this.front = this.rear = 0.2; this.t = 0; this.w = { lean: 0, back: 0, fwd: 0, air: 0, tuck: 0.2, steer: 0, brake: 0, hands: 0, super: 0 };
   }
   get third() { if (!this._third) { this._third = new Rig(['bike', 'rider'], this.mat); this.tilt.add(this._third.group); } return this._third; }
   get pov() { if (!this._pov) { this._pov = new Rig(['pov'], this.mat, true); this._pov.group.position.set(0, 0.055, -0.03); this.tilt.add(this._pov.group); } return this._pov; }
@@ -374,12 +386,20 @@ export class RiderAndBike {
     for (const m of [this.mat.frame, this.mat.sharp.frame]) if (m) { m.color.set(color ?? CHARCOAL); m.metalness = metalness; }
     this.mat.gear?.userData.tint.set(color ?? CHARCOAL);
   }
-  place(x, y, z, yaw, pitch, roll) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; this.tilt.rotation.set(pitch, 0, roll); }
+  // trick: { flip, whip } in radians. Flips turn about the rider's middle; a whip swings the back of the bike round the head tube and lays it flat.
+  place(x, y, z, yaw, pitch, roll, trick) {
+    const flip = trick?.flip || 0, whip = trick?.whip || 0, q = this.tilt; this.root.position.set(x, y, z); this.root.rotation.y = yaw; this.pitch = pitch; this.whip = whip;
+    q.rotation.set(pitch, 0, roll); q.position.set(0, 0, 0); this.loose.copy(q.quaternion);
+    if (whip) { this.loose.setFromAxisAngle(X, pitch).multiply(tq.setFromAxisAngle(Y, whip)).multiply(tq.setFromAxisAngle(Z, roll + whip * 0.5)); q.position.copy(SWING).sub(tmp.copy(SWING).applyQuaternion(tq.setFromAxisAngle(Y, whip))); }
+    this.shift.copy(q.position); q.quaternion.copy(this.loose);
+    if (flip) { tq.setFromAxisAngle(X, flip); q.quaternion.premultiply(tq); q.position.sub(MIDDLE).applyQuaternion(tq).add(MIDDLE); }
+  }
+  still(v) { return v.sub(this.shift).applyQuaternion(tq.copy(this.loose).invert()); } // a point that stays with the rider, seen from the bike
   ground(gap, pitch, roll) { // blob shadow: height of the tyres above the trail, and the slope of the trail there
     const s = this.blob, k = clamp(gap / 2.5, 0, 1); s.position.y = 0.03 - gap; s.rotation.set(pitch, 0, roll); s.scale.set(0.8 + k * 0.5, 1, 2.2 + k * 0.4); s.material.opacity = (1 - k * 0.7);
   }
-  update(dt, { speed = 0, steer = 0, lean = 0, pitch = 0, isAirborne = false, compression = 0.2, cameraMode = 'third', crank = null, brake = 0, shake = 0 } = {}) {
-    const w = this.w, pov = cameraMode === 'pov'; this.t += dt;
+  update(dt, { speed = 0, steer = 0, lean = 0, pitch = 0, isAirborne = false, compression = 0.2, cameraMode = 'third', crank = null, brake = 0, shake = 0, hands = 0, stretch = 0 } = {}) {
+    const w = this.w; w.hands = hands; w.super = stretch; const pov = cameraMode === 'pov'; this.t += dt;
     if (this._third) this._third.group.visible = !pov; if (this._pov) this._pov.group.visible = pov;
     const rig = pov ? this.pov : this.third, b = rig.b; if (!pov) rig.meshes.rider.visible = this.showRider;
     this.spin = (this.spin + (speed * dt) / WHEEL) % (Math.PI * 2);
@@ -393,16 +413,18 @@ export class RiderAndBike {
   }
   cockpit(rig, speed, air, shake) {
     const b = rig.b, w = this.w, t = this.t, k = air ? 0 : clamp(speed / 17, 0, 1.2), buzz = (f, p) => Math.sin(t * f + p) * Math.sin(t * f * 0.37 + p * 2), amp = 0.0032 * k + shake * 0.007;
-    rig.group.position.x = -w.lean * 0.62; // banks with the bike, but both hands stay in view
+    rig.group.position.set(-w.lean * 0.62, 0.055 - w.super * 0.13, -0.03 - w.super * 0.2); // banks with the bike, but both hands stay in view
     b.steer.position.set(buzz(41, 3) * amp * 0.5, HEAD.y + buzz(47, 1) * amp, HEAD.z); b.steer.rotation.z = buzz(37, 5) * amp * 1.6;
     for (const [s, q] of SIDES) {
       const push = s * w.steer; // the outside wrist rolls over the bar, the inside one drops
       b['hand' + q].rotation.set(-TILT - push * 0.16 + w.brake * 0.05 + buzz(53, s) * amp * 2, -s * 0.05, push * 0.07);
       b['lever' + q].rotation.set(0, s * (w.brake * 0.17), 0);
-      const wrist = rig.fromHand('hand' + q, V(0, 0.018, 0.122)), elbow = V(s * (0.56 + push * 0.03) - w.lean * 0.12, 1.02 - w.tuck * 0.07 + push * 0.03 + s * w.lean * 0.16, 0.13 + push * 0.03);
+      letGo(rig, q, s, w.hands, V(s * 0.6, 1.44, -0.44), 0.75); finger(b, q, s);
+      const wrist = rig.fromHand('hand' + q, V(0, 0.018, 0.122)), elbow = V(s * (0.56 + push * 0.03) - w.lean * 0.12, 1.02 - w.tuck * 0.07 + push * 0.03 + s * w.lean * 0.16, 0.13 + push * 0.03).lerp(V(s * 0.46, 1.26, -0.12), w.hands);
+      if (this.whip) elbow.lerp(this.still(elbow.clone()).sub(rig.group.position), 0.8);
       aim(b['farm' + q], wrist, elbow, V(s * 0.35, 1, 0.1));
       // the upper arm runs from the elbow back to a shoulder that stays with your head, however far the bike leans
-      b.frame.updateMatrix(); const sh = V(s * 0.17 - w.lean * 0.12, 1.415, 0.39).applyQuaternion(tq.copy(this.tilt.quaternion).invert()).sub(rig.group.position).applyMatrix4(mx.copy(b.frame.matrix).invert());
+      b.frame.updateMatrix(); const sh = V(s * 0.17 - w.lean * 0.12, 1.415, 0.39); this.still(sh).sub(rig.group.position).applyMatrix4(mx.copy(b.frame.matrix).invert());
       aim(b['uarm' + q], wrist.clone().addScaledVector(elbow.clone().sub(wrist).normalize(), 0.282), sh, V(s * 0.6, 0.8, 0));
     }
   }
@@ -415,17 +437,20 @@ export class RiderAndBike {
     const bob = this.idle ? 0 : Math.sin(this.crank * 2) * 0.012, soak = w.tuck - 0.2, lean = w.lean;
     const hip = V(lean * 0.12, 1.05 + bob - soak * 0.2 - w.back * 0.07 + w.air * 0.03 - Math.abs(lean) * 0.05, 0.4 + w.back * 0.21 - w.fwd * 0.1 + soak * 0.06);
     const neck = V(lean * 0.34, 1.43 - soak * 0.24 - w.back * 0.09 - Math.abs(lean) * 0.08, -0.04 + w.back * 0.13 - w.fwd * 0.08 - w.air * 0.02);
+    if (w.super) { hip.lerp(V(0, 1.27, 0.52), w.super); neck.lerp(V(0, 1.46, -0.1), w.super); }
+    if (this.whip) { const turn = (p) => p.lerp(this.still(p.clone()), 0.6); turn(hip); turn(neck); }
     aim(b.torso, hip, neck, V(lean * 0.4, 1, 0.6)); const spine = neck.clone().sub(hip).normalize();
     aim(b.pelvis, hip.clone().addScaledVector(spine, -0.03), hip.clone().add(V(0, 0.5, -0.16)), V(0, 0.2, 1));
-    b.head.position.copy(hip).addScaledVector(spine, 0.635).add(V(lean * 0.05, 0.075, -0.075)); b.head.rotation.set(-0.08 - this.tilt.rotation.x * 0.55, -w.steer * 0.22 - lean * 0.45, lean * 0.45, 'YXZ');
+    b.head.position.copy(hip).addScaledVector(spine, 0.635).add(V(lean * 0.05, 0.075, -0.075)); b.head.rotation.set(-0.08 - this.pitch * 0.55, -w.steer * 0.22 - lean * 0.45 - this.whip * 0.8, lean * 0.45 - this.whip * 0.3, 'YXZ');
     const across = V(1, -lean * 0.25, 0).normalize();
     for (const [s, q] of SIDES) {
-      b['hand' + q].rotation.x = -TILT - s * w.steer * 0.12;
+      b['hand' + q].rotation.set(-TILT - s * w.steer * 0.12, 0, 0);
+      letGo(rig, q, s, w.hands, V(s * 0.72, 1.62, -0.05), 0.6);
       const wrist = rig.fromHand('hand' + q, WRIST), sh = hip.clone().addScaledVector(spine, 0.43).addScaledVector(across, s * 0.225), el = joint(sh, wrist, UARM, FARM, V(s * 1.15, 0.42 - soak * 0.3, 0.12));
       aim(b['uarm' + q], sh, el, V(0, 0, 1)); aim(b['farm' + q], el, wrist, V(s, 0.5, 0.5));
-      const a = this.crank + (s > 0 ? Math.PI : 0), pedal = V(s * 0.135, BB.y + Math.cos(a) * CRANK, BB.z - Math.sin(a) * CRANK), heel = pedal.clone().add(V(0, 0.115, 0.07)), root = hip.clone().add(V(s * 0.1, -0.04, 0));
+      const a = this.crank + (s > 0 ? Math.PI : 0), pedal = V(s * 0.135, BB.y + Math.cos(a) * CRANK, BB.z - Math.sin(a) * CRANK).lerp(V(s * 0.14, 1.16, 1.3), w.super), heel = pedal.clone().add(V(0, 0.115, 0.07)), root = hip.clone().add(V(s * 0.1, -0.04, 0));
       const knee = joint(root, heel, THIGH, SHIN, V(s * (0.34 + soak * 0.25) + lean * 0.7, 0.3, -1)); // knees grip the frame, and point into the turn
-      aim(b['thigh' + q], root, knee, V(0, 0.4, 1)); aim(b['shin' + q], knee, heel, V(0, 0, 1)); b['shoe' + q].position.copy(pedal).add(V(0, 0.012, -0.015)); b['shoe' + q].rotation.y = -s * 0.09;
+      aim(b['thigh' + q], root, knee, V(0, 0.4, 1)); aim(b['shin' + q], knee, heel, V(0, 0, 1)); b['shoe' + q].position.copy(pedal).add(V(0, 0.012, -0.015)); b['shoe' + q].rotation.set(w.super * 1.35, -s * 0.09, 0);
     }
   }
   triangles() { const n = (r) => r ? Object.fromEntries(Object.entries(r.meshes).map(([k, g]) => { let t = 0; g.traverse((m) => { if (m.isMesh) t += (m.geometry.index || m.geometry.attributes.position).count / 3; }); return [k, t]; })) : {}; return { ...n(this._third), ...n(this._pov) }; }
@@ -442,6 +467,6 @@ export class RideSense {
       const dv = this.vy == null || r.crash > 0 ? 0 : clamp(r.vy - this.vy, -3, 6.5), load = Math.max(0, dv / dt + 9.81), n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n; this.vy = r.vy;
       for (let i = 0; i < n; i++) { this.v += (load - 270 * this.x - 17 * this.v) * h; this.x += this.v * h; if (this.x < 0 || this.x > TRAVEL) { this.x = clamp(this.x, 0, TRAVEL); this.v = 0; } }
     }
-    return { speed: r.v, steer: r.steer, lean: r.lean, pitch: r.pitch, isAirborne: r.air, compression: this.x / TRAVEL, cameraMode, crank: r.crank, brake: r.input.brake, shake: r.shake };
+    return { speed: r.v, steer: r.steer, lean: r.lean, pitch: r.pitch, isAirborne: r.air, compression: this.x / TRAVEL, cameraMode, crank: r.crank, brake: r.air && r.trick ? 0 : r.input.brake, shake: r.shake, hands: r.trick?.hands || 0, stretch: r.trick?.super || 0 };
   }
 }

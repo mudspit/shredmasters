@@ -35,7 +35,7 @@ export function respawn(track, r) {
   r.yaw = track.yaw(r.d);
   r.x = track.cx(r.d) + lat * Math.cos(r.yaw);
   r.y = track.ground(r.x, r.d);
-  r.vy = 0; r.v = 4; r.air = false; r.crash = 0; r.safe = 2; r.balance = 100; r.steer = 0;
+  r.vy = 0; r.v = 4; r.air = false; r.crash = 0; r.safe = 2; r.balance = 100; r.steer = 0; if (r.trick) { r.trick.flip = r.trick.whip = r.trick.spin = r.trick.hands = r.trick.super = 0; r.trick.up = false; }
 }
 
 export function stepRider(track, r, dt) {

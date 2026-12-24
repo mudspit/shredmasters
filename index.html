@@ -27,7 +27,7 @@
   <div id="speedbox"><div id="kmh">0</div><small>km/h</small></div>
   <div id="corner"><span class="purse"><i class="coin"></i><b id="got">0</b></span><button data-act="pause">Pause</button></div>
 </div>
-<div id="touch"><button data-touch="left">Left</button><button data-touch="right">Right</button><button data-touch="pedal">Pedal</button><button data-touch="brake">Brake</button><button data-touch="hop">Hop</button><button data-touch="sprint">Sprint</button></div>
+<div id="touch"><button data-touch="left">Left</button><button data-touch="right">Right</button><button data-touch="pedal">Pedal</button><button data-touch="brake">Brake</button><button data-touch="hop">Hop</button><button data-touch="sprint">Sprint</button><button class="stunt" data-touch="flip">Flip</button><button class="stunt" data-touch="whip">Whip</button><button class="stunt" data-touch="hands">No hands</button><button class="stunt" data-touch="super">Super</button></div>
 
 <main id="menu" class="screen">
   <header>
@@ -39,13 +39,14 @@
 <g transform="translate(0 48) rotate(-4 320 200)"><path d="M26 84h588l-14 74 22 66-78 6-10 74-214 14-218-12-12-74-76-10 24-68z" fill="#0d4a52" stroke="#1d8d93" stroke-width="6" stroke-linejoin="round"/>
 <g font-family="Bowlby One, sans-serif" stroke-linejoin="round"><g fill="#3a1a08" stroke="#3a1a08" stroke-width="10"><use href="#t1" y="11"/><use href="#t1" y="10"/><use href="#t1" y="9"/><use href="#t1" y="8"/><use href="#t1" y="7"/><use href="#t1" y="6"/><use href="#t1" y="5"/><use href="#t1" y="4"/><use href="#t1" y="3"/><use href="#t1" y="2"/><use href="#t1" y="1"/></g><g fill="#062a30" stroke="#062a30" stroke-width="9"><use href="#t2" y="8"/><use href="#t2" y="7"/><use href="#t2" y="6"/><use href="#t2" y="5"/><use href="#t2" y="4"/><use href="#t2" y="3"/><use href="#t2" y="2"/><use href="#t2" y="1"/></g>
 <use href="#t1" fill="#fff" stroke="#fff" stroke-width="8"/><use href="#t1" fill="url(#g1)"/><use href="#t2" fill="url(#g2)"/></g></g></svg></h1>
-    <div class="tools"><span class="purse"><i class="coin"></i><b data-gold>0</b></span><button data-act="crowd">Crowd on</button><button data-act="voice">Voices on</button><button data-act="mute">Sound on</button><button class="go" data-act="shop">Workshop</button></div>
+    <div class="tools"><span class="purse"><i class="coin"></i><b data-gold>0</b></span><button data-act="crowd">Crowd on</button><button data-act="voice">Voices on</button><button data-act="cam">View: first person</button><button data-act="mute">Sound on</button><button class="go" data-act="shop">Workshop</button></div>
   </header>
   <div class="pick" role="radiogroup" aria-label="Kind of ride">
     <button role="radio" data-solo="0">Race five rivals</button><button role="radio" data-solo="1">Ride alone against the clock</button>
   </div>
   <div id="trails"></div>
   <div class="keys"><span><kbd>W</kbd>pedal</span><span><kbd>S</kbd>brake</span><span><kbd>A</kbd><kbd>D</kbd>steer</span><span><kbd>Space</kbd>hop</span><span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reset</span><span><kbd>Esc</kbd>pause</span><span><kbd>M</kbd>mute</span><span><kbd>V</kbd>voices</span><span><kbd>G</kbd>change look</span></div>
+  <div class="keys"><b>Freeride tricks, in the air</b><span><kbd>S</kbd>backflip</span><span><kbd>F</kbd>frontflip</span><span><kbd>Q</kbd><kbd>E</kbd>whip</span><span><kbd>X</kbd>no hands</span><span><kbd>C</kbd>superman</span><span><kbd>T</kbd>outside view</span></div>
   <p id="credit">Music: <a href="https://archive.org/details/ElPatapscoYamanoteLine" target="_blank" rel="noopener">“Pulaski Hi and Lois” by El Patapsco</a>, <a href="https://creativecommons.org/licenses/by/2.5/" target="_blank" rel="noopener">CC BY 2.5</a>, end trimmed</p>
 </main>
 
@@ -59,7 +60,7 @@
   </div>
 </section>
 
-<section id="pause" class="screen"><div class="card"><h2>Paused</h2><p>Hop just before a log. Brake before tight bends. Each knock costs balance; at zero you crash. Gold you pick up is yours even if you don't finish.</p><div class="acts"><button class="go" data-act="resume">Keep riding</button><button data-act="retry">Restart</button><button data-act="menu">All trails</button><button data-act="voice">Voices on</button><button data-act="mute" id="mute">Sound on</button><button data-act="style">Look: Bold</button></div></div></section>
+<section id="pause" class="screen"><div class="card"><h2>Paused</h2><p>Hop just before a log. Brake before tight bends. Each knock costs balance; at zero you crash. Gold you pick up is yours even if you don't finish.</p><div class="acts"><button class="go" data-act="resume">Keep riding</button><button data-act="retry">Restart</button><button data-act="menu">All trails</button><button data-act="voice">Voices on</button><button data-act="cam">View: first person</button><button data-act="mute" id="mute">Sound on</button><button data-act="style">Look: Bold</button></div></div></section>
 
 <section id="done" class="screen"><div class="card wide">
   <div id="stamp"><small id="res-trail"></small><strong id="res-time"></strong><span id="res-title"></span></div>

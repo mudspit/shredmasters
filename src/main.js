@@ -6,6 +6,7 @@ import '@fontsource/saira-condensed/700.css';
 import './style.css';
 import { Track, COURSES, rng, clamp, lerp } from './track.js';
 import { Banter } from './banter.js';
+import { trickStep, showOff } from './tricks.js';
 import { makeRider, stepRider, collideRiders, think, respawn } from './sim.js';
 import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
@@ -46,6 +47,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyV') setTalk(!voicesOn);
   if (e.code === 'KeyG') setStyle(nextLook());
+  if (e.code === 'KeyT') setCam(cam.chase ? 'first' : 'chase');
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (S.mode === 'race') togglePause(); });
@@ -58,11 +60,13 @@ function readInput(i) {
   const k = (...c) => c.some((x) => keys.has(x)) ? 1 : 0;
   i.steer = k('KeyD', 'ArrowRight') + touch.right - k('KeyA', 'ArrowLeft') - touch.left;
   i.pedal = Math.max(k('KeyW', 'ArrowUp'), touch.pedal); i.brake = Math.max(k('KeyS', 'ArrowDown'), touch.brake); i.sprint = !!(k('ShiftLeft', 'ShiftRight') || touch.sprint);
+  i.flip = (k('KeyS', 'ArrowDown') || touch.flip || 0) - k('KeyF'); i.whip = Math.max(k('KeyE'), 0) - Math.max(k('KeyQ'), touch.whip || 0); i.pose = k('KeyX') || touch.hands ? 'hands' : k('KeyC') || touch.super ? 'super' : '';
   const p = navigator.getGamepads?.().find((g) => g?.connected);
   if (p) {
     if (Math.abs(p.axes[0]) > 0.12) i.steer = p.axes[0];
     i.pedal = Math.max(i.pedal, p.buttons[7]?.value || 0); i.brake = Math.max(i.brake, p.buttons[6]?.value || 0); i.sprint ||= !!p.buttons[2]?.pressed;
     const h = !!p.buttons[0]?.pressed; if (h && !padHop) hopQueued = 0.14; padHop = h;
+    if (Math.abs(p.axes[3] || 0) > 0.35) i.flip = p.axes[3]; if (Math.abs(p.axes[2] || 0) > 0.35) i.whip = p.axes[2]; if (p.buttons[4]?.pressed) i.pose = 'hands'; if (p.buttons[5]?.pressed) i.pose = 'super'; // right stick and bumpers
   }
   i.steer = clamp(i.steer, -1, 1); if (i.sprint) i.pedal = 1; if (i.brake) i.pedal = 0;
 }
@@ -72,11 +76,11 @@ function loadCourse(id) {
   if (world) { scene.remove(world.group); world.dispose(); }
   S.course = id; track = new Track(COURSES[id]); world = buildWorld(track, renderer); world.showFans = crowd === 'on'; scene.add(world.group); scene.environment = world.env; scene.environmentIntensity = 0.55; painter.cut();
   camera.far = track.cfg.theme.far || 1000; scene.fog = new THREE.FogExp2(track.cfg.theme.fog, track.cfg.theme.fogD);
-  grid();
+  document.body.dataset.tricks = track.cfg.line ? 'on' : ''; grid();
 }
 function grid() {
   for (const v of S.views) { scene.remove(v.root); v.dispose(); }
-  R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.alone = !!(S.solo || track.cfg.solo); S.lastRank = S.alone ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false; banter.reset();
+  R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.alone = !!(S.solo || track.cfg.solo); S.lastRank = S.alone ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false; S.style = S.tricks = 0; S.best = null; banter.reset();
   player = makeRider(track, 2.2, 0, { home: 0, miss: 0 }, career.stats); paintBike();
   const slots = track.slots().slice(1);
   S.riders = [player]; S.views = [];
@@ -113,6 +117,7 @@ function togglePause() {
 const asked = new URLSearchParams(location.search).get('crowd'); let crowd = 'on'; try { crowd = localStorage.getItem('shred-crowd') || 'on'; } catch {} if (asked === 'on' || asked === 'off') crowd = asked;
 function setCrowd(v) { crowd = v; if (world) world.showFans = v === 'on'; for (const b of document.querySelectorAll('[data-act=crowd]')) b.textContent = v === 'on' ? 'Crowd on' : 'Crowd off'; try { localStorage.setItem('shred-crowd', v); } catch {} }
 function setTalk(on) { setVoices(on); for (const b of document.querySelectorAll('[data-act=voice]')) { b.textContent = on ? 'Voices on' : 'Voices off'; b.setAttribute('aria-pressed', on); } try { localStorage.setItem('shred-voices', on ? 'on' : 'off'); } catch {} }
+function setCam(v) { cam.chase = v === 'chase'; painter.cut(); for (const b of document.querySelectorAll('[data-act=cam]')) b.textContent = cam.chase ? 'View: outside' : 'View: first person'; try { localStorage.setItem('shred-cam', v); } catch {} }
 const LOOKS = { bold: 'Bold', real: 'Realistic', painted: 'Painted' };
 const nextLook = () => { const k = Object.keys(LOOKS); return k[(k.indexOf(painter.style) + 1) % k.length]; };
 function setStyle(v) {
@@ -136,6 +141,7 @@ document.addEventListener('click', (e) => {
   if (a === 'menu') { grid(); setMode('menu'); }
   if (a === 'mute') toggleMute();
   if (a === 'voice') setTalk(!voicesOn);
+  if (a === 'cam') setCam(cam.chase ? 'first' : 'chase');
   if (a === 'crowd') setCrowd(crowd === 'on' ? 'off' : 'on');
   if (a === 'style') setStyle(nextLook());
   if (a === 'pause') togglePause();
@@ -193,9 +199,15 @@ function speak(r, mood) { // from where that rider is, as the player hears it
   return voice(r.name, mood, { vol: 1.1, far: Math.hypot(dx, dd), side: (dx * Math.cos(player.yaw) - dd * Math.sin(player.yaw)) / 7 });
 }
 const banter = new Banter(speak);
+function trick(r, t) { // a landed trick: points for the run, a little gold, and a shout
+  if (r !== player) { if (Math.abs(r.d - player.d) < 30) speak(r, 'joy'); return; }
+  const gold = Math.max(1, Math.round(t.points / 100)); S.style += t.points; S.tricks++; if (!S.best || t.points > S.best.points) S.best = t;
+  career.collect(gold); S.got += gold; note(`${t.how ? t.how + ' ' : ''}${t.how ? t.name[0].toLowerCase() + t.name.slice(1) : t.name}  +${t.points}`, t.how === 'Sketchy' ? '' : 'good'); noteT = 2; sfx.trick(); speak(r, 'joy');
+}
 function events(r) {
   for (const [e, amt] of r.events) {
     if (S.mode === 'race') shout(r, e, amt);
+    if (e === 'trick') { trick(r, amt); continue; } if (e === 'bail') { if (r === player) { note(amt, 'bad'); noteT = 1.8; } continue; }
     if (r !== player) { if (e === 'crash' && Math.abs(r.d - player.d) < 45) { note(`${r.name} is down!`); sfx.crash(); } continue; }
     if (e === 'land') { if (r.bestAirNow > 0.75) note(`${r.bestAirNow.toFixed(1)}s air`, 'good'); sfx.land(amt); } else sfx[e]?.(amt);
     if (e === 'log') note('Hop the logs — Space', 'bad');
@@ -211,10 +223,13 @@ function tick(dt) {
   if (S.autopilot || player.finished) think(track, player, S.riders, player, dt, R); else { readInput(player.input); player.input.hop = hopQueued > 0; }
   if (player.finished) { player.input.pedal = 0; player.input.brake = 0.5; }
   if (S.autopilot) player.power = player.basePower;
+  const free = !!track.cfg.line;
   for (const r of S.riders) {
     if (r !== player) { think(track, r, S.riders, player, dt, R); if (r.finished) { r.input.pedal = 0; r.input.brake = 0.45 + r.basePower * 0.1; } }
     const wasAir = r.airTime;
+    if (free && (r !== player || S.autopilot)) showOff(track, r, R);
     if (r.d < track.L + 60) stepRider(track, r, dt);
+    if (free) trickStep(track, r, dt);
     if (r.air) r.bestAirNow = r.airTime; else if (!wasAir) r.bestAirNow = 0;
     if (!r.air && r.input.hop) hopQueued = r === player ? 0 : hopQueued;
     r.bumpT = (r.bumpT || 0) - dt;
@@ -232,7 +247,7 @@ function tick(dt) {
     note(`Split ${i + 1}  ${fmt(S.time)}  ${gapTxt(g)}`, g > 0 ? 'bad' : 'good'); noteT = 2.4;
     $('#splits').insertAdjacentHTML('beforeend', `<li>Split ${i + 1}  <span class="${g > 0 ? 'down' : 'up'}">${gapTxt(g)}</span></li>`);
   }
-  const o = track.air(player.d); if (o && o !== S.lastAir && o.name && player.air) note(o.name); S.lastAir = o;
+  const o = track.air(player.d); if (o && o !== S.lastAir && o.name && player.air && noteT <= 0) note(o.name); S.lastAir = o;
   if (!S.over && !player.finished && S.time > S.target.t) { S.over = true; $('#time').className = 'over'; }
 }
 function finish() {
@@ -245,7 +260,7 @@ function results() {
   $('#stamp').className = res.tier || ''; $('#res-trail').textContent = COURSES[S.course].name; $('#res-time').textContent = fmt(t);
   $('#res-title').textContent = [res.newMedal ? cap(res.tier) + ' medal' : '', S.alone ? '' : S.pos === 1 ? 'You won the race' : `${ord(S.pos)} place`, res.record && !res.newMedal ? 'New best' : ''].filter(Boolean).join(', ');
   $('#ladder').innerHTML = TIERS.map((k, i) => `<li class="${k} ${t <= par[i] ? '' : 'miss'}"><i class="medal"></i>${cap(k)} ${fmt(par[i])}<span class="${t <= par[i] ? 'up' : ''}">${gapTxt(t - par[i])}</span></li>`).join('') + (res.before ? `<li>Your best was ${fmt(res.before)}<span class="${t <= res.before ? 'up' : 'down'}">${gapTxt(t - res.before)}</span></li>` : '');
-  $('#res-sub').textContent = `Top speed ${Math.round(player.maxV * 3.6)} km/h, longest air ${player.bestAir.toFixed(1)} s, ${player.crashes} crash${player.crashes === 1 ? '' : 'es'}`;
+  $('#res-sub').textContent = `Top speed ${Math.round(player.maxV * 3.6)} km/h, longest air ${player.bestAir.toFixed(1)} s, ${player.crashes} crash${player.crashes === 1 ? '' : 'es'}${track.cfg.line ? `. Style: ${S.style.toLocaleString('en')} points, ${S.tricks} trick${S.tricks === 1 ? '' : 's'}${S.best ? `, best ${S.best.name.toLowerCase()}` : ''}` : ''}`;
   const gold = (n) => `<b><i class="coin"></i>${n}</b>`;
   $('#earned').innerHTML = `<li>Found on the trail (${S.got} of ${track.coins.length})${gold(S.got)}</li>${res.bonus ? `<li>Medal reward${gold(res.bonus)}</li>` : ''}${res.podium ? `<li>Podium, ${ord(S.pos)}${gold(res.podium)}</li>` : ''}<li>In your purse${gold(career.s.gold)}</li>${res.unlocked ? `<li class="up">${COURSES[res.unlocked].name} is now open</li>` : ''}`;
   const rows = S.alone ? [] : [...S.riders].sort((a, b) => rank(a) - rank(b)), est = (r) => r.finished || S.time + (track.L - r.d) / 9.5;
@@ -275,6 +290,7 @@ function view(dt) {
   if (Math.abs(r.y - cam.y) > 3) { cam.y = r.y; cam.vy = r.vy; }
   const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
   for (let i = 0; i < n; i++) { cam.vy += ((r.y - cam.y) * 420 + (r.vy - cam.vy) * 34) * h; cam.y += cam.vy * h; }
+  if (track.cfg.line && r.air) { cam.y = r.y + (cam.y - r.y) * Math.exp(-dt * 22); cam.vy = r.vy; } // head and bike fall together
   cam.roll += (-r.lean * 0.55 - cam.roll) * Math.min(1, dt * 9);
   cam.pitch += ((track.cfg.line ? Math.max(r.pitch, -0.3) : r.pitch) - cam.pitch) * Math.min(1, dt * 7);
   let dive = 0; if (track.cfg.line && r.air && r.crash <= 0) dive = clamp((r.y - track.ground(r.x, r.d + 4, r.y) - 2) * 0.035, 0, 0.27); // eyes on the landing when it is a long way down
@@ -285,11 +301,21 @@ function view(dt) {
   let crashRoll = 0, crashDrop = 0;
   if (r.crash > 0) { const q = clamp((1.7 - r.crash) / 0.45, 0, 1), s = q * q * (3 - 2 * q); crashRoll = s * 1.25; crashDrop = s * 0.95; }
 
-  you.place(r.x, r.y, -r.d, -r.yaw, nose - cam.dive, -r.lean * 0.8 + ped + crashRoll); shade(you); you.update(dt, you.sense.read(r, dt, 'pov'));
-  const local = new THREE.Vector3(j(31, 2) * (rough + sh * 0.03) - r.lean * 0.18, 1.5 - crashDrop, 0.2).applyEuler(e.set(cam.pitch * 0.8 - cam.dive, -r.yaw, 0));
+  const tr = track.cfg.line ? r.trick : null, flip = tr?.flip || 0;
+  if (cam.chase) { // from outside, so flips and whips can be seen
+    you.place(r.x, r.y, -r.d, -r.yaw, r.pitch, (r.crash > 0 ? crashRoll * 1.15 : -r.lean * 0.9), tr); shade(you); you.update(dt, you.sense.read(r, dt, 'third'));
+    const ease = (n) => 1 - Math.exp(-dt * n), fresh = !cam.eye || Math.hypot(cam.eye.x - r.x, cam.eye.z + r.d) > 14 || Math.abs(cam.eye.y - r.y) > 16; cam.eye ||= new THREE.Vector3(); cam.aim ||= new THREE.Vector3(); cam.turn = fresh ? r.yaw : cam.turn + (track.yaw(r.d + 2) - cam.turn) * ease(5);
+    const back = r.air ? 4 : 3.5, d = r.d - Math.cos(cam.turn) * back, x = r.x - Math.sin(cam.turn) * back, y = Math.max(r.y + (r.air ? 1.8 : 1.7), track.terrain(x, d) + 0.7);
+    cam.eye.x = x; cam.eye.z = -d; cam.eye.y = fresh ? y : cam.eye.y + (y - cam.eye.y) * ease(r.air ? 9 : 12); const ay = r.y + 1.05; cam.aim.set(r.x + Math.sin(cam.turn) * 2, ay, -r.d - Math.cos(cam.turn) * 2);
+    camera.position.copy(cam.eye); camera.position.y += j(39, 5) * sh * 0.05; camera.lookAt(cam.aim); cam.fov += (lerp(64, 76, clamp(r.v / 19, 0, 1)) - cam.fov) * Math.min(1, dt * 3); camera.fov = camera.aspect < 0.8 ? cam.fov + 8 : cam.fov; camera.updateProjectionMatrix(); return;
+  }
+  you.place(r.x, r.y, -r.d, -r.yaw, nose - cam.dive, -r.lean * 0.8 + ped + crashRoll, tr && { flip, whip: tr.whip * 0.42 }); shade(you); you.update(dt, you.sense.read(r, dt, 'pov'));
+  const local = new THREE.Vector3(j(31, 2) * (rough + sh * 0.03) - r.lean * 0.18, 1.5 - crashDrop, 0.2).applyEuler(e.set(cam.pitch * 0.8 - cam.dive, 0, 0));
+  if (flip) { local.y -= 0.98; local.z -= 0.05; local.applyEuler(e.set(flip, 0, 0)); local.y += 0.98; local.z += 0.05; } // your head goes round with the bike
+  local.applyEuler(e.set(0, -r.yaw, 0));
   camera.position.set(r.x + local.x, cam.y + local.y + j(39, 5) * (rough * 1.6 + sh * 0.06), -r.d + local.z);
   const look = track.yaw(r.d + r.v * 0.7) - r.yaw; // eyes lead into the bend
-  camera.rotation.set(cam.pitch * 0.85 - 0.2 - cam.dive + j(43, 3) * (rough * 0.7 + sh * 0.035), -r.yaw - clamp(look, -0.5, 0.5) * 0.35, cam.roll + crashRoll * 0.8 + j(29, 7) * sh * 0.03, 'YXZ');
+  camera.rotation.set(flip + cam.pitch * 0.85 - 0.2 - cam.dive + j(43, 3) * (rough * 0.7 + sh * 0.035), -r.yaw - clamp(look, -0.5, 0.5) * 0.35, cam.roll + crashRoll * 0.8 + j(29, 7) * sh * 0.03, 'YXZ');
   cam.fov += (lerp(82, 100, clamp(r.v / 19, 0, 1)) - cam.fov) * Math.min(1, dt * 3);
   camera.fov = camera.aspect < 0.8 ? cam.fov + 8 : cam.fov; camera.updateProjectionMatrix();
 }
@@ -299,7 +325,7 @@ function shade(v) { // lay the soft shadow on the trail under the tyres
 }
 function drawRival(v, dt) {
   const r = v.rider; v.root.visible = Math.abs(r.d - player.d) < 170 && !(r.safe > 0 && Math.floor(S.clock * 12) % 2); if (S.mode === 'menu') v.root.visible = true;
-  v.place(r.x, r.y, -r.d, -r.yaw, r.pitch, r.crash > 0 ? Math.min(1, (1 - r.crash / 1.7) * 3) * 1.45 : -r.lean * 0.9); shade(v); v.update(dt, v.sense.read(r, dt, 'third'));
+  v.place(r.x, r.y, -r.d, -r.yaw, r.pitch, r.crash > 0 ? Math.min(1, (1 - r.crash / 1.7) * 3) * 1.45 : -r.lean * 0.9, track.cfg.line ? r.trick : null); shade(v); v.update(dt, v.sense.read(r, dt, 'third'));
 }
 
 // dust and dirt flicks
@@ -342,7 +368,7 @@ function advance(dt) {
   S.clock += dt;
   if (S.mode === 'count') {
     S.count -= dt; const c = Math.ceil(S.count); if (c < S.beep && c <= 3) { S.beep = c; $('#count').textContent = c > 0 ? c : 'Ride!'; $('#count').classList.remove('pop'); void $('#count').offsetWidth; $('#count').classList.add('pop'); sfx.beep(c <= 0); if (c <= 0) S.goT = 0.8; }
-    if (S.count <= 0) setMode('race');
+    if (S.count <= 0) { setMode('race'); if (track.cfg.line) { note(matchMedia('(pointer: coarse)').matches ? 'Hold a trick button in the air, let go to land' : 'In the air: S or F flip, Q E whip, X C style'); noteT = 5; } }
   }
   if (S.goT > 0 && (S.goT -= dt) <= 0) $('#count').textContent = '';
   if (S.mode === 'race' || S.mode === 'done') {
@@ -379,7 +405,7 @@ function frame(now) {
   initRiderAssets(renderer);
   await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadRiderModel(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
-  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd); let talk = 'on'; try { talk = localStorage.getItem('shred-voices') || 'on'; } catch {} setTalk(talk !== 'off');
+  let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd); let talk = 'on'; try { talk = localStorage.getItem('shred-voices') || 'on'; } catch {} setTalk(talk !== 'off'); let eye = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'chase' : 'first'; try { eye = localStorage.getItem('shred-cam') || eye; } catch {} setCam(eye);
   loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);
   // test hook, development builds only
   if (import.meta.env.DEV) window.game = { S, get you() { return you; }, THREE, RiderAndBike, loadGLBAssets, get player() { return player; }, get track() { return track; }, renderer, painter, camera, scene, career, grid, openShop, start, advance, draw, keys,

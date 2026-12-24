@@ -116,6 +116,8 @@ tr.me { background: var(--lime); color: var(--ink); font-weight: 700; } tr.me i 
   :is([data-mode=race], [data-mode=count]) #touch { display: block; }
   #touch button { position: fixed; bottom: 26px; width: 74px; height: 74px; padding: 0; border-radius: 50%; background: #0c1f2390; touch-action: none; } #touch .on { background: var(--lime); color: var(--ink); }
   #touch [data-touch=left] { left: 18px; } #touch [data-touch=right] { left: 104px; } #touch [data-touch=pedal] { right: 18px; } #touch [data-touch=brake] { right: 104px; }
+  #touch .stunt { display: none; } [data-tricks=on] #touch .stunt { display: block; width: 62px; height: 62px; font-size: 14px; line-height: 1; bottom: 116px; }
+  #touch [data-touch=flip] { left: 12px; } #touch [data-touch=whip] { left: 82px; } #touch .stunt[data-touch=hands] { left: 12px; bottom: 186px; } #touch .stunt[data-touch=super] { left: 82px; bottom: 186px; }
   #touch [data-touch=hop] { right: 18px; bottom: 112px; } #touch [data-touch=sprint] { right: 104px; bottom: 112px; }
   #bars { bottom: 118px; left: 20px; width: 150px; } #speedbox { top: 84px; bottom: auto; right: 20px; } #kmh { font-size: 54px; } .keys { display: none; }
 }

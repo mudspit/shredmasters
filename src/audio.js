@@ -64,6 +64,8 @@ export const sfx = {
   coin: (n) => { const f = 988 * 2 ** (Math.min(n, 9) / 12); tone(f, 0.07, 0.11, 'square'); tone(f * 1.335, 0.28, 0.11, 'triangle', f * 1.335, 0.06); },
   buy: () => { burst(2600, 0.07, 0.4, 'bandpass', 6); tone(392, 0.12, 0.2); tone(587, 0.12, 0.2, 'triangle', 587, 0.09); tone(784, 0.3, 0.2, 'triangle', 784, 0.18); },
   no: () => tone(196, 0.16, 0.2, 'triangle', 150),
+  trick: () => { [784, 1047, 1319].forEach((f, i) => tone(f, 0.22, 0.13, 'triangle', f, i * 0.06)); burst(1600, 0.35, 0.18, 'bandpass', 2); },
+  spin: () => burst(700, 0.45, 0.3, 'bandpass', 1.2),
   medal: () => [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.4, 0.16, 'triangle', f, i * 0.1)),
   split: () => { tone(660, 0.12, 0.2); tone(990, 0.2, 0.2, 'triangle', 990, 0.1); },
   cheer: () => { for (let i = 0; i < 9; i++) setTimeout(() => burst(900 + Math.random() * 900, 0.6, 0.22, 'bandpass', 2.5), i * 130); [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 0.18, 'triangle', f, i * 0.12)); },
