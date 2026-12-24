@@ -12,7 +12,7 @@ import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { STOCK, version, checkRider } from './boardRules.js';
-import { rider, sendRun, fetchTop, fillCountries, drawTable } from './board.js';
+import { rider, sendRun, fetchTop, fillCountries, drawTable, countRide } from './board.js';
 import { Painter } from './post.js';
 import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices, setVoiceLevel, tone } from './audio.js';
 
@@ -113,7 +113,7 @@ async function start(id) {
   loadCourse(id); renderer.compile(scene, camera);
   begin();
 }
-function begin() { S.count = 3.6; S.beep = 4; setMode('count'); note(''); $('#count').textContent = ''; }
+function begin() { if (!S.autopilot) countRide(S.course); S.count = 3.6; S.beep = 4; setMode('count'); note(''); $('#count').textContent = ''; }
 function togglePause() {
   if (S.mode === 'race' || S.mode === 'count') { S.resume = S.mode; setMode('pause'); $('[data-act=resume]').focus(); }
   else if (S.mode === 'pause') setMode(S.resume);

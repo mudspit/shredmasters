@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { top, post } from '../lib/board.js';
+import { count } from '../lib/plays.js';
 import { checkRider, version, COUNTRIES, STOCK } from '../src/boardRules.js';
 
 let bad = 0;
@@ -27,4 +28,14 @@ const out = JSON.stringify((await top(q, 'enduro')).body);
 check(!/key|ip_hash|aaaa/.test(out), 'the public board leaks no keys or addresses');
 check(checkRider({ name: '<img src=x>', country: 'PH' }).error && checkRider({ name: 'Ana', country: 'ZZ' }).error, 'markup and made-up countries are refused');
 check(COUNTRIES.includes('PH') && STOCK.power === 1 && STOCK.drag === 1, 'ranked bike is stock');
+const pid = (n) => String(n).padStart(32, '0'), ride = (n, at, track = 'enduro', ip = '3.3.3.3') => count(q, { id: pid(n), track }, ip, at);
+const t0 = Date.now() - 120000;
+await ride(1, t0); await ride(1, t0 + 5000); await ride(1, t0 + 60000); await ride(2, t0, 'downhill');
+let [s] = await q('select * from player_stats');
+check(Number(s.all_time) === 2 && Number(s.today) === 2 && Number(s.last_10_minutes) === 2, 'two browsers count as two players');
+check(Number(s.total_rides) === 3, 'a repeat within 20 seconds is not a new ride');
+check((await ride(3, t0, 'nope')).status === 400 && (await count(q, { id: 'x', track: 'enduro' }, '1')).status === 400, 'bad counts are refused');
+let blocked = 0; for (let i = 100; i < 302; i++) if ((await ride(i, t0, 'enduro', '4.4.4.4')).status === 429) blocked++;
+check(blocked === 2, 'one connection cannot inflate the count without limit');
+check((await q('select * from daily_players')).length === 1 && (await q('select * from trail_rides')).length === 2, 'daily and per-trail views work');
 process.exit(bad ? 1 : 0);

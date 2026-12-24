@@ -149,3 +149,4 @@ tr.me { background: var(--lime); color: var(--ink); font-weight: 700; } tr.me i 
 .ranks tr.me { background: #ffb01f33; }
 #boards { grid-template-columns: minmax(0, 1fr); } #boards .card { justify-self: center; min-width: 0; } #boards select { width: 100%; }
 @media (max-width: 640px) { #boards .card h2 { font-size: 32px; } .ranks td { padding: 4px; } }
+.fine { font-size: 14px; opacity: 0.75; }

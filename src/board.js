@@ -24,6 +24,13 @@ export async function sendRun(who, run) {
   save(who); return data;
 }
 
+// Tells the server a ride started, under a random number that is not linked to any name. Failing is fine.
+export function countRide(track) {
+  let id = get('shred-player');
+  if (!/^[0-9a-f]{32}$/.test(id || '')) { id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); put('shred-player', id); }
+  fetch('/api/play', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, track }), keepalive: true }).catch(() => {});
+}
+
 const names = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
 const countryName = (c) => names?.of(c) || c;
 export function fillCountries(select, value) {
