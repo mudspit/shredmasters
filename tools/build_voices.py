@@ -20,6 +20,8 @@ SETS={ # shouted takes only, nothing spoken calmly. effort: hops; oof: knocks; h
  'Tansy':dict(effort=tn(1,'attack1','attack2','attack3'),oof=tn(1,'damaged1','damaged2','damaged3'),hurt=[(FY,)]+tn(3,'damaged3'),joy=[(FW,.32,1.31),(FW,1.67,2.51)]),
  'Koll':dict(effort=ys('2yell',2)+ys('3grunt',2),oof=ys('2yell',10,9),hurt=ys('2yell',4,11),joy=[GO]+ys('2yell',3)),
  'Vero':dict(effort=ys('3yell',3),oof=ys('3yell',8,5),hurt=ys('3yell',9,6),joy=ys('3yell',15,2))}
+TL=lambda w,*k:[(f'/tmp/t/out/{w}_{i}.wav',) for i in k] # Tagalog lines, made by tools/build_tagalog.py
+for w,S in SETS.items(): S.update(hurt=TL(w,'aray1','aray2'),air=TL(w,'naku','woo'),oi=TL(w,'oi'),slow=TL(w,'bagal'))
 out=[np.zeros(R//10,np.float32)]; pos=R//10; seen={}; J={}
 def add(x):
     global pos

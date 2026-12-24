@@ -81,8 +81,8 @@ async function loadVoices() {
 const breathe = (v) => lungs?.g.gain.setTargetAtTime(v, ctx.currentTime, v ? 0.5 : 0.15);
 export let voicesOn = true;
 export function setVoices(on) { voicesOn = on; if (!on) { breathe(0); for (const q of Object.values(quiet)) if (ctx.currentTime < q.until) q.stop(); } }
-const URGENT = { effort: 0, oof: 1, joy: 2, hurt: 3 };
-// who: 'you' or a rival's name. mood: effort, oof, hurt or joy. far: metres away. side: -1 left to 1 right.
+const URGENT = { effort: 0, oof: 1, oi: 2, slow: 2, joy: 2, air: 3, hurt: 4 };
+// who: 'you' or a rival's name. mood: effort, oof, hurt (aray ku), joy, air (nakupo, woohoo), oi or slow (ang bagal mo). far: metres away. side: -1 left to 1 right.
 export function voice(who, mood, { vol = 1, far = 0, side = 0 } = {}) {
   const set = CAST[who]?.[mood]; if (!voicesOn || !voices || !set || far > 40) return false;
   const t = ctx.currentTime, q = quiet[who]; if (q && t < q.until && URGENT[mood] <= q.rank) return false; // one mouth each: only something worse cuts in

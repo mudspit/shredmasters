@@ -5,6 +5,7 @@ import '@fontsource/saira-condensed/500.css';
 import '@fontsource/saira-condensed/700.css';
 import './style.css';
 import { Track, COURSES, rng, clamp, lerp } from './track.js';
+import { Banter } from './banter.js';
 import { makeRider, stepRider, collideRiders, think, respawn } from './sim.js';
 import { loadLibrary, buildWorld } from './world.js';
 import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel, USE_GLB_ASSETS } from './RiderAndBike.js';
@@ -75,7 +76,7 @@ function loadCourse(id) {
 }
 function grid() {
   for (const v of S.views) { scene.remove(v.root); v.dispose(); }
-  R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.lastRank = S.solo ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false;
+  R = rng(Math.floor(Math.random() * 1e6)); S.time = 0; S.splits = []; S.lastRank = S.solo ? 1 : 6; hopQueued = 0; S.taken = []; S.got = 0; S.doneAt = 0; S.target = career.target(S.course); S.over = false; banter.reset();
   player = makeRider(track, 2.2, 0, { home: 0, miss: 0 }, career.stats); paintBike();
   const slots = track.slots().slice(1);
   S.riders = [player]; S.views = [];
@@ -179,14 +180,19 @@ function note(txt, cls = '') { const n = $('#note'); n.textContent = txt; n.clas
 const rank = (r) => 1 + S.riders.filter((o) => o !== r && (o.finished ? !r.finished || o.finished < r.finished : !r.finished && o.d > r.d)).length;
 
 function shout(r, e, amt) { // what each rider's voice does
-  const me = r === player, dx = r.x - player.x, dd = r.d - player.d, c = Math.cos(player.yaw), s = Math.sin(player.yaw);
-  const o = me ? { vol: 0.9 } : { vol: 1.1, far: Math.hypot(dx, dd), side: (dx * c - dd * s) / 7 };
+  const me = r === player;
   const mood = e === 'crash' ? 'hurt' : e === 'slam' || e === 'log' || e === 'rock' ? 'oof' : e === 'bump' ? (Math.random() < 0.6 ? 'oof' : '') : e === 'hop' ? (Math.random() < (me ? 0.55 : 0.8) ? 'effort' : '')
-    : e === 'land' ? (r.bestAirNow > 1.15 ? 'joy' : amt > 7.5 ? 'oof' : amt > 5 && Math.random() < 0.4 ? 'effort' : '') : '';
+    : e === 'land' ? (amt > 7.5 ? 'oof' : amt > 5 && Math.random() < 0.4 ? 'effort' : '') : '';
   if (!mood) return; // spaced out in race time, so nobody turns into a parrot
-  const said = r.said ||= {}, gap = { effort: 4, oof: 5, joy: 14, hurt: 0 }[mood] * (me ? 1 : 1.6);
-  if (S.time - (said[mood] ?? -99) >= gap && voice(me ? 'you' : r.name, mood, o)) said[mood] = S.time;
+  const said = r.said ||= {}, gap = { effort: 4, oof: 5, hurt: 0 }[mood] * (me ? 1 : 1.6);
+  if (S.time - (said[mood] ?? -99) >= gap && speak(r, mood)) said[mood] = S.time;
 }
+function speak(r, mood) { // from where that rider is, as the player hears it
+  if (r === player) return voice('you', mood, { vol: 0.9 });
+  const dx = r.x - player.x, dd = r.d - player.d;
+  return voice(r.name, mood, { vol: 1.1, far: Math.hypot(dx, dd), side: (dx * Math.cos(player.yaw) - dd * Math.sin(player.yaw)) / 7 });
+}
+const banter = new Banter(speak);
 function events(r) {
   for (const [e, amt] of r.events) {
     if (S.mode === 'race') shout(r, e, amt);
@@ -215,6 +221,7 @@ function tick(dt) {
     if (!r.finished && r.d >= track.L) { r.finished = Math.round((S.time - (r.d - track.L) / Math.max(r.v, 3)) * 100) / 100; if (r === player) finish(); }
   }
   collideRiders(S.riders);
+  if (S.mode === 'race') banter.step(track, S.riders, player, S.time, dt);
   for (const r of S.riders) { events(r); if (!r.air) r.bestAirNow = 0; }
   if (player.crash <= 0) for (const i of track.coinsAt(player, S.taken)) {
     S.taken[i] = S.clock || 1e-6; S.got++; career.collect(); S.streak = S.time - (S.coinAt || -9) < 1.2 ? S.streak + 1 : 0; S.coinAt = S.time; sfx.coin(S.streak);
