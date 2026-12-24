@@ -36,11 +36,30 @@ export async function loadGLBAssets(files = GLB_ASSETS) {
 // public/models/rider.glb, built by blender/rider: one smooth skin over the rider pivots, modelled in the coasting pose.
 // If it cannot be loaded the code-built rider below is used instead.
 let sculpt = null, cockpit = null;
+// The baked weights let the thighs drag the waistband and jersey hem, which tears the waist when a trick
+// throws the legs back. Where a vertex already belongs mostly to the hips or back, its thigh share goes to the pelvis.
+function firmWaist(m) {
+  const i = m.geometry.attributes.skinIndex, w = m.geometry.attributes.skinWeight, names = m.skeleton.bones.map((b) => b.name);
+  const torso = names.indexOf('torso'), pelvis = names.indexOf('pelvis'), thigh = [names.indexOf('thighL'), names.indexOf('thighR')];
+  for (let v = 0; v < i.count; v++) {
+    let core = 0;
+    for (let k = 0; k < 4; k++) if ([torso, pelvis].includes(i.getComponent(v, k))) core += w.getComponent(v, k);
+    const t = THREE.MathUtils.smoothstep(core, 0.05, 0.35);
+    if (!t) continue;
+    let moved = 0;
+    for (let k = 0; k < 4; k++) if (thigh.includes(i.getComponent(v, k))) { const x = w.getComponent(v, k); moved += x * t; w.setComponent(v, k, x * (1 - t)); }
+    if (!moved) continue;
+    let slot = [0, 1, 2, 3].find((k) => i.getComponent(v, k) === pelvis);
+    if (slot == null) { slot = [0, 1, 2, 3].reduce((a, k) => (w.getComponent(v, k) < w.getComponent(v, a) ? k : a), 0); moved += w.getComponent(v, slot); w.setComponent(v, slot, 0); i.setComponent(v, slot, pelvis); }
+    w.setComponent(v, slot, w.getComponent(v, slot) + moved);
+  }
+}
 async function loadSkinned(url) {
   try {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), parts = [];
     (await new GLTFLoader().loadAsync(url)).scene.traverse((m) => { if (m.isSkinnedMesh) parts.push(m); });
     for (const m of parts) for (const t of [m.material.map, m.material.normalMap, m.material.roughnessMap]) if (t) t.anisotropy = 8;
+    if (url === 'models/rider.glb') for (const m of parts) firmWaist(m);
     return parts.length ? { parts, joints: parts[0].skeleton.bones.map((b) => b.name), inverses: parts[0].skeleton.boneInverses } : null;
   } catch (e) { console.warn(`${url} not used, keeping the built-in version`, e.message); return null; }
 }
@@ -440,7 +459,8 @@ export class RiderAndBike {
     if (w.super) { hip.lerp(V(0, 1.27, 0.52), w.super); neck.lerp(V(0, 1.46, -0.1), w.super); }
     if (this.whip) { const turn = (p) => p.lerp(this.still(p.clone()), 0.6); turn(hip); turn(neck); }
     aim(b.torso, hip, neck, V(lean * 0.4, 1, 0.6)); const spine = neck.clone().sub(hip).normalize();
-    aim(b.pelvis, hip.clone().addScaledVector(spine, -0.03), hip.clone().add(V(0, 0.5, -0.16)), V(0, 0.2, 1));
+    const up = V(0, -spine.z, spine.y).normalize(); const seat = V(0, 0.5, -0.16).normalize().lerp(spine.clone().addScaledVector(up, 0.6), w.super).normalize();
+    aim(b.pelvis, hip.clone().addScaledVector(spine, -0.03), hip.clone().add(seat), V(0, 0.2, 1).lerp(V(0, 1, 0.3), w.super));
     b.head.position.copy(hip).addScaledVector(spine, 0.635).add(V(lean * 0.05, 0.075, -0.075)); b.head.rotation.set(-0.08 - this.pitch * 0.55, -w.steer * 0.22 - lean * 0.45 - this.whip * 0.8, lean * 0.45 - this.whip * 0.3, 'YXZ');
     const across = V(1, -lean * 0.25, 0).normalize();
     for (const [s, q] of SIDES) {
@@ -449,8 +469,11 @@ export class RiderAndBike {
       const wrist = rig.fromHand('hand' + q, WRIST), sh = hip.clone().addScaledVector(spine, 0.43).addScaledVector(across, s * 0.225), el = joint(sh, wrist, UARM, FARM, V(s * 1.15, 0.42 - soak * 0.3, 0.12));
       aim(b['uarm' + q], sh, el, V(0, 0, 1)); aim(b['farm' + q], el, wrist, V(s, 0.5, 0.5));
       const a = this.crank + (s > 0 ? Math.PI : 0), pedal = V(s * 0.135, BB.y + Math.cos(a) * CRANK, BB.z - Math.sin(a) * CRANK).lerp(V(s * 0.14, 1.16, 1.3), w.super), heel = pedal.clone().add(V(0, 0.115, 0.07)), root = hip.clone().add(V(s * 0.1, -0.04, 0));
-      const knee = joint(root, heel, THIGH, SHIN, V(s * (0.34 + soak * 0.25) + lean * 0.7, 0.3, -1)); // knees grip the frame, and point into the turn
-      aim(b['thigh' + q], root, knee, V(0, 0.4, 1)); aim(b['shin' + q], knee, heel, V(0, 0, 1)); b['shoe' + q].position.copy(pedal).add(V(0, 0.012, -0.015)); b['shoe' + q].rotation.set(w.super * 1.35, -s * 0.09, 0);
+      const knee = joint(root, heel, THIGH, SHIN, V(s * (0.34 + soak * 0.25) + lean * 0.7, 0.3, -1).lerp(V(s * 0.15, -1, 0), w.super)); // knees grip the frame, and point into the turn
+      aim(b['thigh' + q], root, knee, V(0, 0.4, 1).lerp(V(0, 1, 0), w.super)); aim(b['shin' + q], knee, heel, V(0, 0, 1).lerp(V(0, 1, 0), w.super));
+      // stretched out, the boot turns about its ankle and stays on the end of the shin
+      const shoe = b['shoe' + q], ankle = V(0, 0.085, 0.045); shoe.rotation.set(w.super * 1.35, -s * 0.09, 0);
+      shoe.position.copy(pedal).add(V(0, 0.012, -0.015)).add(ankle).lerp(heel.clone().sub(knee).setLength(0.36).add(knee), w.super).sub(ankle.applyEuler(shoe.rotation));
     }
   }
   triangles() { const n = (r) => r ? Object.fromEntries(Object.entries(r.meshes).map(([k, g]) => { let t = 0; g.traverse((m) => { if (m.isMesh) t += (m.geometry.index || m.geometry.attributes.position).count / 3; }); return [k, t]; })) : {}; return { ...n(this._third), ...n(this._pov) }; }

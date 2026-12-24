@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: superman pose fix (`fix/superman-pose`)
+
+- Superman trick: legs stretch straight behind with the knees down, the hips follow the back, boots stay on the ankles and the waist no longer tears open.
+
 ## Unreleased: graphics overhaul v2 (`feature/graphics-overhaul-v2`)
 
 - Added the graphics audit, asset rules, proposed art direction and build plan in `docs/GRAPHICS_OVERHAUL.md`.
