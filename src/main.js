@@ -152,6 +152,8 @@ document.addEventListener('click', (e) => {
   if (a === 'style') setStyle(nextLook());
   if (a === 'pause') togglePause();
   if (a === 'boards') openBoards();
+  if (a === 'help') { setMode('help'); $('[data-act=help-back]').focus({ preventScroll: true }); $('#help').scrollTop = 0; }
+  if (a === 'help-back') setMode('menu');
   if (a === 'board-back') setMode(S.boardFrom);
   if (a === 'rename') askName(rider());
 });

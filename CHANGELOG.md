@@ -1,5 +1,10 @@
 # Changelog
 
+## Security and documentation
+- Added security headers, same-site check on posts, and keyed address hashes that are erased after about a day.
+- Added an in-game How to play and Privacy screen.
+- Added README, SECURITY, PRIVACY, architecture and operations notes, CI and Dependabot.
+
 ## Unreleased: online leaderboard, stage 1 (`feature/leaderboard`)
 
 - New "Ranked: online times" mode: solo, stock bike. Riders give a name, country and optional town; no login.

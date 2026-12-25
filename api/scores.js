@@ -1,5 +1,6 @@
 // GET /api/scores?track=id lists the top 100; POST sends a finished run.
 import { neon } from '@neondatabase/serverless';
+import { sameOrigin, ipToken } from '../lib/guard.js';
 import { top, post } from '../lib/board.js';
 
 const url = process.env.DATABASE_URL;
@@ -13,8 +14,9 @@ export default async function handler(req, res) {
     let out;
     if (req.method === 'GET') out = await top(q, String(req.query.track || ''));
     else if (req.method === 'POST') {
+      if (!sameOrigin(req)) return res.status(403).json({ error: 'Post from the game only.' });
       if (!String(req.headers['content-type']).startsWith('application/json') || Number(req.headers['content-length']) > 2000) return res.status(400).json({ error: 'Bad request.' });
-      out = await post(q, req.body, String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0]);
+      out = await post(q, req.body, ipToken(req, url));
     } else return res.status(405).json({ error: 'Method not allowed.' });
     res.status(out.status).json(out.body);
   } catch (e) {

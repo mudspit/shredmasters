@@ -39,3 +39,11 @@ let blocked = 0; for (let i = 100; i < 302; i++) if ((await ride(i, t0, 'enduro'
 check(blocked === 2, 'one connection cannot inflate the count without limit');
 check((await q('select * from daily_players')).length === 1 && (await q('select * from trail_rides')).length === 2, 'daily and per-trail views work');
 process.exit(bad ? 1 : 0);
+
+// request guards
+const { sameOrigin, ipToken } = await import('../lib/guard.js');
+const asReq = (headers) => ({ headers });
+if (!sameOrigin(asReq({ host: 'a.test' })) || !sameOrigin(asReq({ host: 'a.test', origin: 'https://a.test' })) || sameOrigin(asReq({ host: 'a.test', origin: 'https://b.test' })) || sameOrigin(asReq({ host: 'a.test', origin: 'null' }))) throw new Error('sameOrigin');
+const ipReq = asReq({ 'x-real-ip': '1.2.3.4' });
+if (ipToken(ipReq, 'k1') === ipToken(ipReq, 'k2') || ipToken(ipReq, 'k1') !== ipToken(ipReq, 'k1')) throw new Error('ipToken');
+console.log('ok   request guards');

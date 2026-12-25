@@ -135,6 +135,10 @@ tr.me { background: var(--lime); color: var(--ink); font-weight: 700; } tr.me i 
 #note.long { font-size: clamp(17px, 2.4vw, 34px); width: max-content; max-width: 92vw; white-space: normal; text-align: center; line-height: 1.15; }
 
 /* online leaderboard */
+[data-mode=help] #help { display: grid; grid-template-columns: minmax(0, 1fr); padding: 20px; background: #0c1f23d9; }
+#help .card { justify-self: center; min-width: 0; max-width: 680px; text-align: left; }
+#help a { color: inherit; }
+#help p { margin: 0 0 10px; } #help h2 { margin: 6px 0 12px; }
 [data-mode=boards] #boards { display: grid; padding: 20px; background: #0c1f23d9; }
 #rankinfo { font-size: 17px; }
 #online { margin: 0 0 18px; }
