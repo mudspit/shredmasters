@@ -7,4 +7,4 @@
 - **Public leaderboard, only if you post:** name, country, town (optional) and run times.
 - **Removal:** email smartin@artxtreme.biz with the name you used.
 
-Hosting is provided by Vercel and the database by Neon, which keep their own server logs. The 3D model decoder is loaded from Google (`gstatic.com`).
+Hosting is provided by Vercel and the database by Neon, which keep their own server logs.
