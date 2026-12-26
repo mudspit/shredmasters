@@ -13,6 +13,7 @@ import { RiderAndBike, RideSense, initRiderAssets, loadGLBAssets, loadRiderModel
 import { Career, ORDER, TIERS, PARTS, PAINTS, PAR } from './career.js';
 import { STOCK, version, checkRider } from './boardRules.js';
 import { rider, sendRun, fetchTop, fillCountries, drawTable, countRide } from './board.js';
+import { initAnalytics, track as hit } from './analytics.js';
 import { Painter } from './post.js';
 import { startAudio, awake, music, sfx, ride, hush, setMuted, muted, voice, lungsFor, voicesOn, setVoices, setVoiceLevel, tone } from './audio.js';
 
@@ -113,7 +114,7 @@ async function start(id) {
   loadCourse(id); renderer.compile(scene, camera);
   begin();
 }
-function begin() { if (!S.autopilot) countRide(S.course); S.count = 3.6; S.beep = 4; setMode('count'); note(''); $('#count').textContent = ''; }
+function begin() { if (!S.autopilot) { countRide(S.course); hit('ride_start', { trail: S.course }); } S.count = 3.6; S.beep = 4; setMode('count'); note(''); $('#count').textContent = ''; }
 function togglePause() {
   if (S.mode === 'race' || S.mode === 'count') { S.resume = S.mode; setMode('pause'); $('[data-act=resume]').focus(); }
   else if (S.mode === 'pause') setMode(S.resume);
@@ -264,6 +265,7 @@ function tick(dt) {
   if (!S.over && !player.finished && S.time > S.target.t) { S.over = true; $('#time').className = 'over'; }
 }
 function finish() {
+  if (!S.autopilot) hit('ride_finish', { trail: S.course, seconds: Math.round(player.finished) });
   sfx.cheer(); const pos = rank(player); if (player.finished <= S.target.t || (!S.alone && pos <= 3)) setTimeout(() => voice('you', 'joy'), 350); S.res = career.finish(S.course, player.finished, S.splits, S.alone ? 0 : pos); S.pos = pos; S.doneAt = 2.2;
   const g = player.finished - S.target.t; note(g <= 0 ? `Time beaten  ${gapTxt(g)}` : `${gapTxt(g)} off the time`, g <= 0 ? 'good' : 'bad'); noteT = 2.2;
 }
@@ -456,11 +458,13 @@ function frame(now) {
 
 (async () => {
   setMode('load');
+  initAnalytics();
   initRiderAssets(renderer);
   await Promise.all([USE_GLB_ASSETS && loadGLBAssets(), loadRiderModel(), loadLibrary((p) => say(`Loading ${Math.round(p * 100)}%`)), ...['800 118px "Saira Extra Condensed"', '500 18px "Saira Condensed"', '700 18px "Saira Condensed"', '400 40px "Bowlby One"'].map((f) => document.fonts.load(f))]);
   you = new RiderAndBike(); show = new RiderAndBike({ rider: false }); show.root.visible = false; scene.add(you.root, show.root); you.update(0, { cameraMode: 'pov' }); // builds the cockpit now, not mid-race
   let look = 'bold'; try { look = localStorage.getItem('shred-style') || 'bold'; } catch {} setStyle(look); setCrowd(crowd); let talk = 'on'; try { talk = localStorage.getItem('shred-voices') || 'on'; } catch {} setTalk(talk !== 'off'); let loud = 100; try { loud = localStorage.getItem('shred-voice-vol') ?? 100; } catch {} setVol(loud); let eye = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'chase' : 'first'; try { eye = localStorage.getItem('shred-cam') || eye; } catch {} setCam(eye);
   loadCourse('downhill'); resize(); setMode('splash'); say(matchMedia('(pointer: coarse)').matches ? 'Tap to ride' : 'Click to ride'); $('#ride').disabled = false; $('#ride').focus({ focusVisible: false }); requestAnimationFrame(frame);
+  hit('game_loaded', { seconds: Math.round(performance.now() / 1000) });
   // test hook, development builds only
   if (import.meta.env.DEV) window.game = { S, get you() { return you; }, THREE, RiderAndBike, loadGLBAssets, get player() { return player; }, get track() { return track; }, renderer, painter, camera, scene, career, grid, openShop, start, advance, draw, keys,
     run(sec, until) { S.manual = true; for (let i = 0; i < sec * 60; i++) { advance(1 / 60); view(1 / 60); if (until?.()) break; } draw(1 / 60); } };
