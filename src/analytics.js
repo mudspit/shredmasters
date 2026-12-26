@@ -1,5 +1,6 @@
 // Google Analytics, loaded only after the player says yes. Nothing is sent to Google before that.
-const GA_ID = import.meta.env.VITE_GA_ID || ''; // the GA4 Measurement ID, "G-…"; empty turns analytics off
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const GA_ID = import.meta.env.VITE_GA_ID || (LOCAL ? '' : 'G-G2FQV55EWH'); // the GA4 Measurement ID (public); off on a developer's machine
 const KEY = 'shred-analytics';
 let on = false;
 const waiting = []; // events from before the player answered
